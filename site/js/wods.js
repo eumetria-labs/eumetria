@@ -7,7 +7,7 @@
 // window lists it (wodSection); the Training form adds new ones.
 
 import { actLabel, dfLong, dfShort, dfMonthYear, fmt, parse } from './format.js';
-import { WOD_PRESETS, betterResult, fmtClock, liftBoard, liftKey, liftMarks, linkableWorkouts, parseClock, wodBestResults, wodBoard, workoutIcon, workoutName } from './health.js';
+import { WOD_PRESETS, betterResult, vestKg, wodGroup, fmtClock, liftBoard, liftKey, liftMarks, linkableWorkouts, parseClock, wodBestResults, wodBoard, workoutIcon, workoutName } from './health.js';
 import { openWorkout } from './workout.js';
 import { $, emoji, h, nameCell } from './dom.js';
 import { drawProgress, progressChart } from './charts.js';
@@ -19,22 +19,50 @@ import { state } from './state.js';
 import { inWorkout, knowTraining } from './sessions.js';
 import { t } from './i18n.js';
 
+// How a workout is scored (the stored keys stay: time, rounds, reps, load),
+// with what each is for: the form shows it under the choice.
 const SCORING = {
   time: () => t('For time'),
-  rounds: () => t('Rounds and reps'),
-  reps: () => t('Reps'),
-  load: () => t('Weight'),
+  rounds: () => t('AMRAP'),
+  reps: () => t('Max reps'),
+  load: () => t('Max weight'),
+};
+const SCORING_HINT = {
+  time: () => t('Done as fast as you can, like Fran or Murph: less time is better.'),
+  rounds: () => t('As many rounds as possible in a set time, like Cindy: the full rounds, plus the reps of the round you were in.'),
+  reps: () => t('All the reps in a set time: Fight Gone Bad, a Tabata, or an EMOM scored by its reps.'),
+  load: () => t('The heaviest weight you got, like a 1RM clean in 15 minutes.'),
 };
 
-// A result as people say it: "4:12", "12 rounds + 5 reps", "150 reps", "80 kg";
-// short, rounds and reps are "12 + 5", as on the whiteboard.
+// A vest's weight as written: "9 kg", "20 lb".
+export const fmtVest = (r) => (r.vest_unit === 'lb' ? fmtKg(r.vest).replace(/ kg$/, ' lb') : fmtKg(r.vest));
+
+// A result as people say it: "4:12", "12 rounds + 5 reps", "150 reps", "80 kg",
+// and in a vest "1:02:30 in a 9 kg vest"; short, rounds and reps are
+// "12 + 5", as on the whiteboard, and the vest is left to a tag (vestTag).
 export function fmtResult(scoring, r, short = false) {
+  const s = scoreText(scoring, r, short);
+  return !short && r.vest > 0 ? t('{result} in a {vest} vest', { result: s, vest: fmtVest(r) }) : s;
+}
+
+function scoreText(scoring, r, short) {
   if (r.capped) return short ? t('{n} reps (cap)', { n: fmt(r.value) }) : t('capped, {n} reps', { n: fmt(r.value) });
   if (scoring === 'time') return fmtClock(r.value);
   if (scoring === 'rounds' && short) return `${fmt(r.value)} + ${fmt(r.reps || 0)}`;
   if (scoring === 'rounds') return r.reps ? t('{rounds} rounds + {reps} reps', { rounds: fmt(r.value), reps: fmt(r.reps) }) : t('{rounds} rounds', { rounds: fmt(r.value) });
   if (scoring === 'reps') return t('{n} reps', { n: fmt(r.value) });
   return fmtKg(r.value);
+}
+
+// The tag of a result done in a vest ("🦺 9 kg"), or null.
+export const vestTag = (r) => (r?.vest > 0 ? h('span', { class: 'lift-rm', title: t('Weighted vest') }, `🦺 ${fmtVest(r)}`) : null);
+
+// The result a best beat, short, with its vest when that differs from the
+// new one's ("was 52:40 without a vest").
+function fmtWas(scoring, was, r) {
+  const s = fmtResult(scoring, was, true);
+  if (vestKg(was) === vestKg(r)) return t('was {result}', { result: s });
+  return was.vest > 0 ? t('was {result} in a {vest} vest', { result: s, vest: fmtVest(was) }) : t('was {result} without a vest', { result: s });
 }
 
 const shortDate = (d) => (d.slice(0, 4) === (state.today || '').slice(0, 4) ? dfShort.format(parse(d)) : dfMonthYear.format(parse(d)));
@@ -94,15 +122,17 @@ export function renderWods() {
   });
 }
 
-// A benchmark workout's row in the list (Rx and scaled each have one).
+// A benchmark workout's row in the list (Rx and scaled each have one; with
+// and without a vest share it, showing the vest's best when there is one).
 function wodRow(r, due) {
   const name = r.workout.name + (r.scaled ? ` · ${t('Scaled')}` : '');
-  const detail = (short) => (r.best ? [shortDate(r.best.date), r.prev ? t('was {result}', { result: fmtResult(r.workout.scoring, r.prev, short) }) : ''].filter(Boolean).join(' · ') : t('No result yet'));
+  const detail = (short) => (r.best ? [shortDate(r.best.date), r.prev ? (short ? fmtWas(r.workout.scoring, r.prev, r.best) : t('was {result}', { result: fmtResult(r.workout.scoring, r.prev) })) : ''].filter(Boolean).join(' · ') : t('No result yet'));
   const value = (short) => (r.best ? fmtResult(r.workout.scoring, r.best, short) : '–');
   const row = h('button', { class: 'day-item workout-row lift-row', type: 'button', 'aria-label': t('{label}: {value}, {detail}. Show history', { label: name, value: value(false), detail: detail(false) }) });
   const cell = nameCell(r.workout.name, false, '⏱️');
   if (r.scaled) cell.append(h('span', { class: 'lift-rm' }, t('Scaled')));
-  if (r.recent && r.prev) cell.append(h('span', { class: 'lift-new', title: t('Set in the last 30 days') }, t('New')));
+  if (r.best?.vest > 0) cell.append(vestTag(r.best));
+  if (r.recent) cell.append(h('span', { class: 'lift-new', title: t('Set in the last 30 days') }, t('New')));
   // Rx and scaled share one hint: the workout's last result, any.
   else if (due.has('wod:' + r.workout.id) && r.best) {
     const last = state.wods.results.filter((x) => x.workout === r.workout.id).reduce((a, x) => (x.date > a ? x.date : a), '');
@@ -137,12 +167,15 @@ export function notedOn(date) {
   for (const r of [...state.wods.results].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
     const w = byId.get(r.workout);
     if (!w) continue;
-    const key = `${w.id}|${r.scaled ? 'scaled' : 'rx'}`;
+    const key = `${w.id}|${wodGroup(r)}`;
     const before = best.get(key);
     const better = !before || betterResult(w.scoring, r, before);
     if (r.date === date) {
       const pb = !!before && better;
-      out.push({ kind: 'wod', id: w.id, key, icon: '⏱️', name: w.name, tag: r.scaled ? t('Scaled') : '', value: fmtResult(w.scoring, r, true), pb, gain: pb ? t('was {result}', { result: fmtResult(w.scoring, before, true) }) : '', note: r.note || '', session: r.fitbit_workout || '', progress: () => wodProgress(w, !!r.scaled) });
+      out.push({ kind: 'wod', id: w.id, key, icon: '⏱️', name: w.name, tag: [r.scaled ? t('Scaled') : '', r.vest > 0 ? `🦺 ${fmtVest(r)}` : ''].filter(Boolean).join(' · '), value: fmtResult(w.scoring, r, true), pb, gain: pb ? fmtWas(w.scoring, before, r) : '', note: r.note || '', session: r.fitbit_workout || '', progress: () => {
+        const p = wodProgress(w);
+        return { ...p, series: p.series.filter((x) => x.group === wodGroup(r)) };
+      } });
     }
     if (better) best.set(key, r);
   }
@@ -155,15 +188,26 @@ function liftProgress(key) {
   return { series: liftSeries(r.entries, r.reps), opts: { yFmt: (v) => fmtKg(v).replace(' kg', '') } };
 }
 
-// A workout's finished results of one kind (Rx or scaled) over time.
-function wodProgress(w, scaled) {
-  let best = null;
-  const points = state.wods.results.filter((r) => r.workout === w.id && !!r.scaled === scaled && !r.capped).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).map((r) => {
-    const pb = !!best && betterResult(w.scoring, r, best);
-    if (!best || pb) best = r;
-    return { date: r.date, value: w.scoring === 'rounds' ? r.value + (r.reps || 0) / 1000 : r.value, pb };
-  });
-  return { series: [{ points, cls: scaled ? 'scaled' : '' }], opts: { invert: w.scoring === 'time', yFmt: w.scoring === 'time' ? fmtClock : (v) => fmt(v) } };
+// A workout's finished results over time for drawProgress (charts.js), a
+// line per group with a best of its own: Rx and scaled, with and without a
+// vest ({ series: [{ points, cls, group, label }], opts }). Capped results
+// count reps, not seconds, and stay out.
+function wodProgress(w) {
+  const mine = state.wods.results.filter((r) => r.workout === w.id && !r.capped).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const series = ['rx', 'rx|vest', 'scaled', 'scaled|vest'].map((group) => {
+    let best = null;
+    const points = mine.filter((r) => wodGroup(r) === group).map((r) => {
+      const pb = !!best && betterResult(w.scoring, r, best);
+      if (!best || pb) best = r;
+      // Rounds plus their reps: the reps only order equal rounds.
+      return { date: r.date, value: w.scoring === 'rounds' ? r.value + (r.reps || 0) / 1000 : r.value, pb };
+    });
+    const [kind, vest] = group.split('|');
+    return { points, group, cls: [kind === 'scaled' ? 'scaled' : '', vest ? 'vest' : ''].filter(Boolean).join(' '),
+      label: [kind === 'scaled' ? t('Scaled') : 'Rx', vest ? t('in a vest') : ''].filter(Boolean).join(' · ') };
+  }).filter((x) => x.points.length);
+  const yFmt = w.scoring === 'time' ? fmtClock : w.scoring === 'load' ? (v) => fmtKg(v) : (v) => fmt(v);
+  return { series, opts: { invert: w.scoring === 'time', yFmt } };
 }
 
 // Those results as rows that open their lift's or workout's window.
@@ -219,6 +263,7 @@ export function wodSection(day, fw) {
       open.onclick = () => openWod(w.id, open);
       name.append(emoji('⏱️', 'lift-emoji'), open);
       if (r.scaled) name.append(h('span', { class: 'lift-rm' }, t('Scaled')));
+      if (r.vest > 0) name.append(vestTag(r));
       if (pbs.has(r.id)) name.append(h('span', { class: 'lift-new pb' }, 'PB'));
       row.append(name, h('span', { class: 'amt' }, r.note || ''), h('span', { class: 'val' }, fmtResult(w.scoring, r, true)));
       if (mayEditLifts()) {
@@ -260,7 +305,10 @@ export function openWod(id, returnFocus) {
     if (!w) return win.close(); // deleted
     const rows = wodBoard([w], state.wods.results, state.today).filter((r) => r.best);
     title.replaceChildren(emoji('⏱️', 'lift-emoji'), w.name);
-    sub.textContent = [SCORING[w.scoring]() + (w.time_cap ? ` · ${t('time cap {time}', { time: fmtClock(w.time_cap) })}` : ''), ...rows.map((r) => (r.scaled ? t('Scaled best {value}', { value: fmtResult(w.scoring, r.best) }) : t('Best {value} on {date}', { value: fmtResult(w.scoring, r.best), date: dfLong.format(parse(r.best.date)) })))].join(' · ');
+    // Every best: Rx and scaled, each with and without a vest.
+    sub.textContent = [SCORING[w.scoring]() + (w.time_cap ? ` · ${t('time cap {time}', { time: fmtClock(w.time_cap) })}` : ''), ...rows.flatMap((r) => r.kinds.map((k) => (r.scaled
+      ? t('Scaled best {value}', { value: fmtResult(w.scoring, k.best) })
+      : t('Best {value} on {date}', { value: fmtResult(w.scoring, k.best), date: dfLong.format(parse(k.best.date)) }))))].join(' · ');
     body.replaceChildren(...[workoutSection(w, draw), progressSection(w), resultsSection(w, draw)].filter(Boolean));
   };
   draw();
@@ -270,22 +318,21 @@ export function openWod(id, returnFocus) {
 // as written, the progress and the latest results.
 function wodCard(w) {
   const rows = wodBoard([w], state.wods.results, state.today).filter((r) => r.best);
-  const rx = rows.find((r) => !r.scaled), sc = rows.find((r) => r.scaled);
   const mine = state.wods.results.filter((r) => r.workout === w.id).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-  const prog = [false, true].map((scaled) => wodProgress(w, scaled)).find((p) => p.series[0].points.length > 1);
+  const prog = wodProgress(w);
   return {
     icon: '⏱️', title: w.name, accent: 's3',
     sub: SCORING[w.scoring]() + (w.time_cap ? ` · ${t('time cap {time}', { time: fmtClock(w.time_cap) })}` : ''),
     blocks: [
+      // A tile per best (at most three), and the number of results.
       tiles([
-        rx && [t('Best'), fmtResult(w.scoring, rx.best, true), ''],
-        sc && [t('Scaled'), fmtResult(w.scoring, sc.best, true), ''],
+        ...rows.flatMap((r) => r.kinds.map((k) => [r.scaled ? t('Scaled') : t('Best'), fmtResult(w.scoring, k.best, true), k.vest ? `🦺 ${fmtVest(k.best)}` : ''])).slice(0, 3),
         [t('Results'), fmt(mine.length), ''],
       ]),
       w.description && textLines(w.description.split('\n').map((text) => ({ text })), t('The workout')),
-      prog && chart((g, box) => drawProgress(g, prog.series, box.w, box.h, prog.opts), { h: 170, min: 110, max: 240, title: t('Progress') }),
+      prog.series.some((x) => x.points.length > 1) && chart((g, box) => drawProgress(g, prog.series, box.w, box.h, prog.opts), { h: 170, min: 110, max: 240, title: t('Progress') }),
       mine.length && list(mine.map((r) => ({
-        name: dfLong.format(parse(r.date)), note: [r.scaled ? t('Scaled') : '', r.note].filter(Boolean).join(' · '), value: fmtResult(w.scoring, r, true),
+        name: dfLong.format(parse(r.date)), note: [r.scaled ? t('Scaled') : '', r.vest > 0 ? `🦺 ${fmtVest(r)}` : '', r.note].filter(Boolean).join(' · '), value: fmtResult(w.scoring, r, true),
       })), t('History'), { rowH: 28, minRows: 2 }),
     ].filter(Boolean),
   };
@@ -304,24 +351,13 @@ function workoutSection(w, redraw) {
   return sec;
 }
 
-// The results over time, Rx and scaled as two lines; better is up, also for
-// times. Capped results count reps, not seconds, and stay out. From two
-// results of one kind (Rx or scaled) on.
+// The results over time, a line for each best kept apart (Rx and scaled,
+// with and without a vest); better is up, also for times. Capped results
+// count reps, not seconds, and stay out. From two results of one kind on.
 function progressSection(w) {
-  const mine = state.wods.results.filter((r) => r.workout === w.id && !r.capped).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-  if (mine.length < 2) return null;
-  const series = [false, true].map((scaled) => {
-    let best = null;
-    const points = mine.filter((r) => !!r.scaled === scaled).map((r) => {
-      const pb = !!best && betterResult(w.scoring, r, best);
-      if (!best || pb) best = r;
-      // Rounds plus their reps: the reps only order equal rounds.
-      return { date: r.date, value: w.scoring === 'rounds' ? r.value + (r.reps || 0) / 1000 : r.value, pb };
-    });
-    return { points, cls: scaled ? 'scaled' : '' };
-  }).filter((x) => x.points.length);
-  // A line needs two results of one kind.
+  const { series, opts } = wodProgress(w);
   if (!series.some((x) => x.points.length > 1)) return null;
+  const n = series.reduce((a, x) => a + x.points.length, 0);
   const sec = h('section', { class: 'wo-sec' });
   const hd = h('div', { class: 'wo-sec-head' });
   hd.append(h('h3', {}, t('Progress')), h('span', { class: 'muted' }, w.scoring === 'time' ? t('faster is up') : t('big dots: new bests')));
@@ -329,20 +365,19 @@ function progressSection(w) {
   sec.append(hd, host);
   if (series.length > 1) {
     const legend = h('ul', { class: 'prog-legend' });
-    for (const [cls, label] of [['', 'Rx'], ['scaled', t('Scaled')]]) {
+    for (const x of series) {
       const li = h('li');
-      li.append(h('span', { class: 'key ' + cls }), label);
+      li.append(h('span', { class: 'key ' + x.cls }), x.label);
       legend.append(li);
     }
     sec.append(legend);
   }
-  const yFmt = w.scoring === 'time' ? fmtClock : w.scoring === 'load' ? (v) => fmtKg(v) : (v) => fmt(v);
-  requestAnimationFrame(() => progressChart(host, series, { invert: w.scoring === 'time', yFmt, aria: t('{name}: {n} results over time', { name: w.name, n: mine.length }) }));
+  requestAnimationFrame(() => progressChart(host, series, { ...opts, aria: t('{name}: {n} results over time', { name: w.name, n }) }));
   return sec;
 }
 
 // Every result, the newest first; a PB beat every earlier one of its kind
-// (Rx or scaled).
+// (Rx or scaled, with or without a vest).
 function resultsSection(w, redraw) {
   const sec = h('section', { class: 'wo-sec' });
   const hd = h('div', { class: 'wo-sec-head' });
@@ -358,9 +393,9 @@ function resultsSection(w, redraw) {
     sec.append(h('p', { class: 'muted' }, t('No result yet')));
     return sec;
   }
-  const best = { rx: null, scaled: null };
+  const best = {};
   const marks = mine.map((r) => {
-    const k = r.scaled ? 'scaled' : 'rx';
+    const k = wodGroup(r);
     const pb = !!best[k] && betterResult(w.scoring, r, best[k]);
     const was = pb ? best[k] : null;
     if (!best[k] || pb) best[k] = r;
@@ -371,6 +406,7 @@ function resultsSection(w, redraw) {
     const name = h('span', { class: 'name' });
     name.append(h('span', { class: 'txt' }, dfLong.format(parse(r.date))));
     if (r.scaled) name.append(h('span', { class: 'lift-rm' }, t('Scaled')));
+    if (r.vest > 0) name.append(vestTag(r));
     if (pb) name.append(h('span', { class: 'lift-new pb' }, 'PB'));
     const linked = fitbitWorkout(r);
     if (linked) {
@@ -380,7 +416,7 @@ function resultsSection(w, redraw) {
       name.append(go);
     }
     const ready = state.byDate?.get(r.date)?.scores?.readiness?.value;
-    const note = [was ? t('was {result}', { result: fmtResult(w.scoring, was, true) }) : '', linked ? sessionSummary(linked.w) : '', ready != null ? t('Readiness {value}', { value: ready }) : '', r.note].filter(Boolean).join(' · ');
+    const note = [was ? fmtWas(w.scoring, was, r) : '', linked ? sessionSummary(linked.w) : '', ready != null ? t('Readiness {value}', { value: ready }) : '', r.note].filter(Boolean).join(' · ');
     row.append(name, h('span', { class: 'amt' }, note), h('span', { class: 'val', title: fmtResult(w.scoring, r) }, fmtResult(w.scoring, r, true)));
     if (mayEditLifts()) {
       const edit = h('button', { class: 'icon-btn lift-edit', type: 'button', 'aria-label': t('Change the result of {date}', { date: dfLong.format(parse(r.date)) }), title: t('Edit') }, '✎');
@@ -483,10 +519,13 @@ export function openWorkoutForm({ workout, returnFocus, after, onCreated }) {
       name = field(t('Name'), h('input', { class: 'field', type: 'text', list: listId, required: '', maxlength: '48', autocomplete: 'off', value: workout?.name || '', placeholder: 'Fran' }));
       const select = h('select', { class: 'field' });
       select.append(...Object.entries(SCORING).map(([k, label]) => h('option', { value: k }, label())));
-      scoring = field(t('Scored by'), select,
-        results ? t('Fixed once the workout has results.') : t('For time: the less the better; the others: the more.'));
+      scoring = field(t('Scored by'), select, ' ');
       scoring.value = workout?.scoring || 'time';
       scoring.disabled = results > 0;
+      const scoringHint = scoring.closest('label').querySelector('.hint');
+      const syncHint = () => { scoringHint.textContent = SCORING_HINT[scoring.value]() + (results ? ' ' + t('Fixed once the workout has results.') : ''); };
+      scoring.addEventListener('change', syncHint);
+      syncHint();
       cap = field(t('Time cap (min)'), h('input', { class: 'field', type: 'number', min: '0', max: '1440', step: '1', inputmode: 'numeric', value: workout?.time_cap ? workout.time_cap / 60 : '', placeholder: t('none') }), t('only for workouts for time'));
       const capField = cap.closest('label');
       const syncCap = () => { capField.hidden = scoring.value !== 'time'; };
@@ -569,7 +608,35 @@ export function resultInputs(form, field, workout, v) {
   scaled.checked = !!v.scaled;
   wrap.append(scaled, h('span', {}, t('Scaled')), h('span', { class: 'muted hint' }, t('lighter or easier than written; it has its own best')));
   form.append(wrap);
-  return { first, read: () => ({ ...read(), scaled: scaled.checked }) };
+  // A weighted vest: off unless the result had one; ticked, its weight in
+  // kg or lb, filled in with the last vest noted.
+  const vestWrap = h('label', { class: 'lift-check' });
+  const vestOn = h('input', { type: 'checkbox' });
+  vestOn.checked = v.vest > 0;
+  vestWrap.append(vestOn, h('span', {}, t('Weighted vest')), h('span', { class: 'muted hint' }, t('a heavier vest beats a lighter one or none, whatever the score')));
+  form.append(vestWrap);
+  const last = [...state.wods.results].filter((x) => x.vest > 0).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)[0];
+  const from = v.vest > 0 ? v : last;
+  const vestIn = h('input', { class: 'field', type: 'number', min: '0.5', step: '0.25', inputmode: 'decimal', 'aria-label': t('Vest weight'), value: from?.vest ?? '' });
+  const unit = h('select', { class: 'field vest-unit', 'aria-label': t('Unit') });
+  unit.append(h('option', { value: 'kg' }, 'kg'), h('option', { value: 'lb' }, 'lb'));
+  unit.value = from?.vest_unit || 'kg';
+  const load = h('span', { class: 'vest-load' });
+  load.append(vestIn, unit);
+  field(t('Vest weight'), load, t('all you wear: the vest and its plates'));
+  const vestField = load.closest('label');
+  const syncVest = () => {
+    vestField.hidden = !vestOn.checked;
+    vestIn.required = vestOn.checked;
+    vestIn.max = unit.value === 'lb' ? '220' : '100';
+  };
+  vestOn.onchange = () => {
+    syncVest();
+    if (vestOn.checked) vestIn.focus();
+  };
+  unit.onchange = syncVest;
+  syncVest();
+  return { first, read: () => ({ ...read(), scaled: scaled.checked, vest: vestOn.checked ? Number(vestIn.value) || 0 : 0, vest_unit: unit.value }) };
 }
 
 // A new result of workout, or a change to one (result).

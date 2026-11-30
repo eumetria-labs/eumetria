@@ -239,3 +239,67 @@ func TestTimeCaps(t *testing.T) {
 		t.Errorf("finished after all = %+v", r)
 	}
 }
+
+// A weighted vest: checked, kept as written (kg or lb), and ranked before
+// the score.
+func TestVest(t *testing.T) {
+	in, err := ResultInput{Value: 5400, Vest: 20, VestUnit: Lb, Date: "2026-11-01"}.Clean(Time, now)
+	if err != nil || in.Vest != 20 || in.VestUnit != Lb {
+		t.Errorf("20 lb = %+v, %v", in, err)
+	}
+	if in, err := (ResultInput{Value: 5400, Vest: 9, Date: "2026-11-01"}).Clean(Time, now); err != nil || in.VestUnit != Kg {
+		t.Errorf("no unit = %+v, %v", in, err)
+	}
+	for _, bad := range []ResultInput{{Vest: -1}, {Vest: 9, VestUnit: "st"}, {Vest: 101}, {Vest: 221, VestUnit: Lb}} {
+		bad.Value, bad.Date = 5400, "2026-11-01"
+		if _, err := bad.Clean(Time, now); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%+v: err = %v", bad, err)
+		}
+	}
+
+	none := Result{Value: 3600}
+	vest := Result{Value: 5400, Vest: 9, VestUnit: Kg}
+	lb := Result{Value: 5600, Vest: 20, VestUnit: Lb} // 9,07 kg
+	capped := Result{Value: 250, Capped: true, Vest: 10, VestUnit: Kg}
+	for _, c := range []struct {
+		name    string
+		scoring string
+		a, b    Result
+		want    bool
+	}{
+		{"vest beats a faster time without", Time, vest, none, true},
+		{"none loses to a vest", Time, none, vest, false},
+		{"20 lb beats 9 kg", Time, lb, vest, true},
+		{"a heavier vest wins even capped", Time, capped, lb, true},
+		{"same vest: faster wins", Time, Result{Value: 5000, Vest: 9, VestUnit: Kg}, vest, true},
+		{"rounds: vest first", Rounds, Result{Value: 10, Vest: 5, VestUnit: Kg}, Result{Value: 20}, true},
+	} {
+		if got := Better(c.scoring, c.a, c.b); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+	if got := Describe(Time, lb); got != "1:33:20 with a 20 lb vest" {
+		t.Errorf("describe = %q", got)
+	}
+	if got := Describe(Time, none); got != "1:00:00" {
+		t.Errorf("describe without = %q", got)
+	}
+
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	anna, _ := auth.NewStore(d).CreateUser(ctx, "anna", "a viewer with a long password", auth.RoleViewer)
+	s := &Store{DB: d, Now: func() time.Time { return now }}
+	murph, _ := s.AddWorkout(ctx, WorkoutInput{Name: "Murph", Scoring: Time}, anna.ID)
+	r, err := s.AddResult(ctx, murph.ID, in, anna.ID)
+	if err != nil || r.Vest != 20 || r.VestUnit != Lb {
+		t.Fatalf("add = %+v, %v", r, err)
+	}
+	r, err = s.UpdateResult(ctx, r.ID, ResultInput{Value: 5400, Date: "2026-11-01", VestUnit: Kg}, anna.ID)
+	if err != nil || r.Vest != 0 || r.VestUnit != "" {
+		t.Fatalf("vest taken off = %+v, %v", r, err)
+	}
+}

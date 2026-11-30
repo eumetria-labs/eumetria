@@ -79,7 +79,7 @@ func (a *app) resultInput(w http.ResponseWriter, req *http.Request, p *principal
 
 // resultDetail is what the audit log says about a result.
 func resultDetail(wd wods.Workout, r wods.Result) string {
-	s := fmt.Sprintf("%s %s %s", r.Date, wd.Name, wods.Format(wd.Scoring, r))
+	s := fmt.Sprintf("%s %s %s", r.Date, wd.Name, wods.Describe(wd.Scoring, r))
 	if r.Scaled {
 		s += " (scaled)"
 	}

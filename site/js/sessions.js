@@ -16,7 +16,7 @@ import { api, reason } from './account.js';
 import { can, state } from './state.js';
 import { COMMON_LIFTS, EVERYDAY, bestCandidates, liftKey, sessionVolumes, unclaimedWorkouts, workoutIcon, workoutName } from './health.js';
 import { fmtKg, fmtSet, loadLifts, mayEditLifts, notifyBests, openLift, openLiftForm } from './lifts.js';
-import { fmtResult, openResultForm, openWorkoutForm, renderWods, resultInputs } from './wods.js';
+import { fmtResult, openResultForm, openWorkoutForm, renderWods, resultInputs, vestTag } from './wods.js';
 import { mayEditNotes, noteInput, saveNote } from './notes.js';
 import { t, tn } from './i18n.js';
 
@@ -379,6 +379,7 @@ export function openTrainingForm({ training, date, link, strength, photos, retur
       const name = h('span', { class: 'name' });
       name.append(emoji('⏱️', 'lift-emoji'), w.name);
       if (r.scaled) name.append(h('span', { class: 'lift-rm' }, t('Scaled')));
+      if (r.vest > 0) name.append(vestTag(r));
       const edit = h('button', { class: 'icon-btn lift-edit', type: 'button', 'aria-label': t('Change the {name} result', { name: w.name }), title: t('Edit') }, '✎');
       edit.onclick = () => openResultForm({ workout: w, result: r, returnFocus: edit, after: drawResults });
       row.append(name, h('span', { class: 'amt' }, r.note || ''), h('span', { class: 'val' }, fmtResult(w.scoring, r, true)), edit);

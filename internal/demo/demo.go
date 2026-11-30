@@ -435,6 +435,7 @@ func Wods(today time.Time) ([]wods.Workout, []wods.Result) {
 		{ID: 2, Name: "Cindy", Scoring: wods.Rounds, Description: "20 min AMRAP\n5 Pull-ups\n10 Push-ups\n15 Air Squats"},
 		{ID: 3, Name: "Grace", Scoring: wods.Time, Description: "30 Clean & Jerks for time, 61 kg"},
 		{ID: 4, Name: "Friday Chipper", Scoring: wods.Time, TimeCap: 20 * 60, Description: "50 Wall Balls\n40 Box Jumps\n30 Kettlebell Swings 24 kg\n20 Burpees\n10 Muscle-ups"},
+		{ID: 5, Name: "Murph", Scoring: wods.Time, Description: "1 Mile Run\n100 Pull-ups\n200 Push-ups\n300 Air Squats\n1 Mile Run\nWith a 9/6 kg vest"},
 	}
 	for i := range workouts {
 		stamp(&workouts[i])
@@ -472,6 +473,13 @@ func Wods(today time.Time) ([]wods.Workout, []wods.Result) {
 	capped = false
 	add(4, 1080, 0, true, today.AddDate(0, 0, -150), "Ring rows for muscle-ups")
 	add(4, 1135, 0, false, today.AddDate(0, 0, -30), "")
+	// Murph: fast without a vest, then slower in one, which still ranks
+	// higher (a heavier vest wins), and faster in it later.
+	add(5, 52*60+40, 0, false, today.AddDate(0, 0, -300), "Partitioned 20-10-15")
+	add(5, 63*60+15, 0, false, today.AddDate(0, 0, -150), "First time with the vest")
+	results[len(results)-1].Vest, results[len(results)-1].VestUnit = 20, wods.Lb
+	add(5, 58*60+30, 0, false, today.AddDate(0, 0, -25), "")
+	results[len(results)-1].Vest, results[len(results)-1].VestUnit = 20, wods.Lb
 	return workouts, results
 }
 

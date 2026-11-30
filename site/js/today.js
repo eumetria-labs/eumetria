@@ -88,10 +88,11 @@ function bestChips() {
     date: r.best.date, icon: '🏋️', what: r.lift, short: r.lift,
     value: fmtSet(r.best), open: (b) => openLift(r.key, b),
   }));
-  const wods = wodBoard(state.wods.workouts, state.wods.results, state.today, 7).filter((r) => r.recent && r.prev).map((r) => ({
-    date: r.best.date, icon: '⏱️', what: r.scaled ? `${r.workout.name} · ${t('Scaled')}` : r.workout.name, short: r.workout.name,
-    value: fmtResult(r.workout.scoring, r.best), open: (b) => openWod(r.workout.id, b),
-  }));
+  // A workout's results with and without a vest each have their own best.
+  const wods = wodBoard(state.wods.workouts, state.wods.results, state.today, 7).flatMap((r) => r.kinds.filter((k) => k.recent && k.prev).map((k) => ({
+    date: k.best.date, icon: '⏱️', what: r.scaled ? `${r.workout.name} · ${t('Scaled')}` : r.workout.name, short: r.workout.name,
+    value: fmtResult(r.workout.scoring, k.best), open: (b) => openWod(r.workout.id, b),
+  })));
   const all = [...lifts, ...wods].sort((a, b) => b.date.localeCompare(a.date));
   if (!all.length) return retestChip();
   if (all.length === 1) {

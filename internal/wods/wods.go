@@ -1,7 +1,8 @@
 // Package wods keeps benchmark workouts (Fran, Cindy, a WOD the box
 // repeats, …) and their results in the app's database. People create a
 // workout once, with how it is scored, and note a result each time they do
-// it; the page shows the best result as the personal best. Who may read or
+// it; the page shows the best result as the personal best. A result may be
+// done in a weighted vest; those have a best of their own. Who may read or
 // write them is the server's business (cmd/eumetria, wods.go).
 package wods
 
@@ -44,6 +45,14 @@ const (
 	MaxReps        = 99999
 	MaxKg          = 500
 	MaxWorkoutID   = 128 // characters of a Fitbit workout's id
+	MaxVestKg      = 100 // a vest's weight, also as lb
+)
+
+// Vest units, and the kg of a pound.
+const (
+	Kg      = "kg"
+	Lb      = "lb"
+	KgPerLb = 0.45359237
 )
 
 // Workout is a benchmark workout. Description is the workout itself, as the
@@ -76,6 +85,9 @@ type Result struct {
 	Reps    int     `json:"reps,omitempty"`
 	Scaled  bool    `json:"scaled,omitempty"`
 	Capped  bool    `json:"capped,omitempty"` // not finished in the time cap: Value is the reps done
+	// A weighted vest worn: its weight in VestUnit ("kg" or "lb"), 0 for none.
+	Vest     float64 `json:"vest,omitempty"`
+	VestUnit string  `json:"vest_unit,omitempty"`
 	// The first Fitbit workout of its training, if that has one.
 	FitbitWorkout string `json:"fitbit_workout,omitempty"`
 	// The training it was done in (internal/sessions), if any.
@@ -94,6 +106,10 @@ type ResultInput struct {
 	Reps   int     `json:"reps"`
 	Scaled bool    `json:"scaled"`
 	Capped bool    `json:"capped"`
+	// The weighted vest's weight in VestUnit ("kg", the default, or "lb"),
+	// 0 for none.
+	Vest     float64 `json:"vest"`
+	VestUnit string  `json:"vest_unit"`
 	// A Fitbit workout's id; the server checks it, takes its date and puts
 	// the result in that workout's training (SessionID).
 	FitbitWorkout string `json:"fitbit_workout"`
@@ -160,6 +176,20 @@ func (in ResultInput) Clean(scoring string, now time.Time) (ResultInput, error) 
 	if scoring != Time {
 		in.Capped = false
 	}
+	switch {
+	case math.IsNaN(in.Vest) || in.Vest < 0:
+		return in, fmt.Errorf("%w: vest: a weight of 0 or more", ErrInvalid)
+	case in.Vest == 0:
+		in.VestUnit = Kg
+	case in.VestUnit == "":
+		in.VestUnit = Kg
+	case in.VestUnit != Kg && in.VestUnit != Lb:
+		return in, fmt.Errorf("%w: vest: kg or lb", ErrInvalid)
+	}
+	in.Vest = math.Round(in.Vest*100) / 100
+	if vestKg(in.Vest, in.VestUnit) > MaxVestKg {
+		return in, fmt.Errorf("%w: vest: at most %d kg", ErrInvalid, MaxVestKg)
+	}
 	in.FitbitWorkout = strings.TrimSpace(in.FitbitWorkout)
 	if len(in.FitbitWorkout) > MaxWorkoutID || strings.IndexFunc(in.FitbitWorkout, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
 		return in, fmt.Errorf("%w: Fitbit workout: an id of up to %d characters", ErrInvalid, MaxWorkoutID)
@@ -196,9 +226,27 @@ func (in ResultInput) Clean(scoring string, now time.Time) (ResultInput, error) 
 	return in, nil
 }
 
+func vestKg(v float64, unit string) float64 {
+	if unit == Lb {
+		return v * KgPerLb
+	}
+	return v
+}
+
+// VestKg is the weight of the vest worn, kg to 10 g (20 lb is 9,07 kg), 0
+// for none.
+func (r Result) VestKg() float64 { return math.Round(vestKg(r.Vest, r.VestUnit)*100) / 100 }
+
 // Better reports whether result a beats b for a workout scored by scoring.
-// A finished time beats every capped result; capped ones count their reps.
+// Results with and without a vest have bests of their own (as Rx and
+// scaled do), so this compares within one of them: a heavier vest wins
+// first, whatever the score, as a heavier lift does; at the same vest a
+// finished time beats every capped result, and capped ones count their
+// reps.
 func Better(scoring string, a, b Result) bool {
+	if va, vb := a.VestKg(), b.VestKg(); va != vb {
+		return va > vb
+	}
 	switch scoring {
 	case Time:
 		if a.Capped != b.Capped {
@@ -239,6 +287,26 @@ func Format(scoring string, r Result) string {
 	}
 }
 
+// VestText is the vest as people say it ("9 kg", "20 lb"), "" for none.
+func (r Result) VestText() string {
+	if r.Vest <= 0 {
+		return ""
+	}
+	unit := r.VestUnit
+	if unit == "" {
+		unit = Kg
+	}
+	return fmt.Sprintf("%g %s", r.Vest, unit)
+}
+
+// Describe is Format with the vest: "1:30:00 with a 9 kg vest".
+func Describe(scoring string, r Result) string {
+	if v := r.VestText(); v != "" {
+		return Format(scoring, r) + " with a " + v + " vest"
+	}
+	return Format(scoring, r)
+}
+
 // Store reads and writes workouts and results.
 type Store struct {
 	DB  *db.DB
@@ -259,16 +327,19 @@ func scanWorkout(row scanner) (Workout, error) {
 	return w, err
 }
 
-const selectResult = `SELECT r.id, r.wod_id, r.value, r.reps, r.scaled, r.capped, coalesce((SELECT tw.workout_id FROM training_workouts tw WHERE tw.session_id = r.session_id AND tw.source = 'fitbit' ORDER BY tw.rowid LIMIT 1), ''), r.session_id, r.date, r.note, coalesce(c.name, ''), coalesce(u.name, ''), r.created_at, r.updated_at
+const selectResult = `SELECT r.id, r.wod_id, r.value, r.reps, r.scaled, r.capped, r.vest, r.vest_unit, coalesce((SELECT tw.workout_id FROM training_workouts tw WHERE tw.session_id = r.session_id AND tw.source = 'fitbit' ORDER BY tw.rowid LIMIT 1), ''), r.session_id, r.date, r.note, coalesce(c.name, ''), coalesce(u.name, ''), r.created_at, r.updated_at
 	FROM wod_results r LEFT JOIN users c ON c.id = r.created_by LEFT JOIN users u ON u.id = r.updated_by`
 
 func scanResult(row scanner) (Result, error) {
 	var r Result
 	var created, updated int64
 	var session sql.NullInt64
-	err := row.Scan(&r.ID, &r.Workout, &r.Value, &r.Reps, &r.Scaled, &r.Capped, &r.FitbitWorkout, &session, &r.Date, &r.Note, &r.CreatedBy, &r.UpdatedBy, &created, &updated)
+	err := row.Scan(&r.ID, &r.Workout, &r.Value, &r.Reps, &r.Scaled, &r.Capped, &r.Vest, &r.VestUnit, &r.FitbitWorkout, &session, &r.Date, &r.Note, &r.CreatedBy, &r.UpdatedBy, &created, &updated)
 	if session.Valid {
 		r.SessionID = &session.Int64
+	}
+	if r.Vest == 0 {
+		r.VestUnit = ""
 	}
 	r.CreatedAt, r.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 	return r, err
@@ -395,12 +466,20 @@ func (s *Store) DeleteWorkout(ctx context.Context, id int64) (Workout, int, erro
 	return w, n, err
 }
 
+// unitOr is a vest unit for the table: kg unless lb.
+func unitOr(u string) string {
+	if u == Lb {
+		return Lb
+	}
+	return Kg
+}
+
 // AddResult stores a result of the workout wod. in must be Clean for its
 // scoring.
 func (s *Store) AddResult(ctx context.Context, wod int64, in ResultInput, userID int64) (Result, error) {
 	now := s.Now().Unix()
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO wod_results (wod_id, value, reps, scaled, capped, fitbit_workout, session_id, date, note, created_by, updated_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, wod, in.Value, in.Reps, in.Scaled, in.Capped, in.FitbitWorkout, in.SessionID, in.Date, in.Note, userID, userID, now, now)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO wod_results (wod_id, value, reps, scaled, capped, vest, vest_unit, fitbit_workout, session_id, date, note, created_by, updated_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, wod, in.Value, in.Reps, in.Scaled, in.Capped, in.Vest, unitOr(in.VestUnit), in.FitbitWorkout, in.SessionID, in.Date, in.Note, userID, userID, now, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "FOREIGN KEY") {
 			err = ErrNotFound
@@ -429,8 +508,8 @@ func (s *Store) ResultWorkout(ctx context.Context, id int64) (Workout, error) {
 
 // UpdateResult changes a result. in must be Clean for its workout's scoring.
 func (s *Store) UpdateResult(ctx context.Context, id int64, in ResultInput, userID int64) (Result, error) {
-	res, err := s.DB.ExecContext(ctx, `UPDATE wod_results SET value = ?, reps = ?, scaled = ?, capped = ?, fitbit_workout = ?, session_id = ?, date = ?, note = ?, updated_by = ?, updated_at = ?
-		WHERE id = ?`, in.Value, in.Reps, in.Scaled, in.Capped, in.FitbitWorkout, in.SessionID, in.Date, in.Note, userID, s.Now().Unix(), id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE wod_results SET value = ?, reps = ?, scaled = ?, capped = ?, vest = ?, vest_unit = ?, fitbit_workout = ?, session_id = ?, date = ?, note = ?, updated_by = ?, updated_at = ?
+		WHERE id = ?`, in.Value, in.Reps, in.Scaled, in.Capped, in.Vest, unitOr(in.VestUnit), in.FitbitWorkout, in.SessionID, in.Date, in.Note, userID, s.Now().Unix(), id)
 	if err != nil {
 		return Result{}, err
 	}

@@ -32,6 +32,51 @@ var (
 
 const MaxNote = 200
 
+// Words name each answer from 1 to 5 the way the page does (checkin.js,
+// QUESTIONS), in English and German, so what the AI writes about a day
+// reads like the check-in itself ("energy low", not "energy 2").
+var (
+	Words = map[string][5]string{
+		"energy":   {"drained", "low", "okay", "good", "great"},
+		"soreness": {"none", "light", "some", "sore", "very sore"},
+		"stress":   {"calm", "relaxed", "some", "high", "very high"},
+		"mood":     {"down", "meh", "okay", "good", "great"},
+	}
+	WordsDE = map[string][5]string{
+		"energy":   {"erschöpft", "niedrig", "okay", "gut", "super"},
+		"soreness": {"keins", "leicht", "etwas", "deutlich", "stark"},
+		"stress":   {"ruhig", "entspannt", "etwas", "hoch", "sehr hoch"},
+		"mood":     {"mies", "naja", "okay", "gut", "super"},
+	}
+)
+
+// Word is the English word for answer v to question q ("energy", …), or
+// "" when there is none.
+func Word(q string, v *int) string {
+	if v == nil || *v < 1 || *v > 5 {
+		return ""
+	}
+	return Words[q][*v-1]
+}
+
+// Scales describes the words of every question, low to high, in English
+// and German, for an AI's instructions.
+func Scales() string {
+	var b strings.Builder
+	for _, q := range []string{"energy", "soreness", "stress", "mood"} {
+		en, de := Words[q], WordsDE[q]
+		fmt.Fprintf(&b, "%s: ", q)
+		for i := range en {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "%q (%s)", en[i], de[i])
+		}
+		b.WriteString("; ")
+	}
+	return strings.TrimSuffix(b.String(), "; ")
+}
+
 // Checkin is one day's check-in and tags. A value not given is nil.
 type Checkin struct {
 	Date      string    `json:"date"`

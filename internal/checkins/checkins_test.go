@@ -2,8 +2,11 @@ package checkins
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,5 +74,43 @@ func TestStore(t *testing.T) {
 	}
 	if skip, _ := s.SkipDays(ctx); len(skip) != 0 {
 		t.Errorf("skip after the changes = %v", skip)
+	}
+}
+
+// The words the AI gets are the page's words (checkin.js, QUESTIONS; de.js).
+func TestWordsMatchPage(t *testing.T) {
+	js, err := os.ReadFile("../../site/js/checkin.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	de, err := os.ReadFile("../../site/js/de.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`key: '(\w+)'.*words: \(\) => \[(.*)\]`)
+	word := regexp.MustCompile(`t\('([^']+)'\)`)
+	found := 0
+	for _, m := range line.FindAllStringSubmatch(string(js), -1) {
+		found++
+		keys := word.FindAllStringSubmatch(m[2], -1)
+		if len(keys) != 5 {
+			t.Fatalf("%s: %d words", m[1], len(keys))
+		}
+		for i, k := range keys {
+			en, _, _ := strings.Cut(k[1], "|")
+			if Words[m[1]][i] != en {
+				t.Errorf("%s %d: %q, page %q", m[1], i+1, Words[m[1]][i], en)
+			}
+			tr := regexp.MustCompile(`(?m)^\s*["']` + regexp.QuoteMeta(k[1]) + `["']: ["']([^"']+)["']`).FindStringSubmatch(string(de))
+			if tr == nil || WordsDE[m[1]][i] != tr[1] {
+				t.Errorf("%s %d: German %q, page %v", m[1], i+1, WordsDE[m[1]][i], tr)
+			}
+		}
+	}
+	if found != 4 {
+		t.Errorf("%d questions on the page", found)
+	}
+	if v := 2; Word("energy", &v) != "low" || Word("mood", nil) != "" {
+		t.Error("Word")
 	}
 }

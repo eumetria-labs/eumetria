@@ -169,13 +169,17 @@ func TestAddBenchmarks(t *testing.T) {
 		{ID: 2, Workout: 1, Value: 280, Date: "2026-10-19"},               // faster: a best
 		{ID: 3, Workout: 1, Value: 200, Scaled: true, Date: "2026-10-19"}, // scaled: its own first
 		{ID: 4, Workout: 2, Value: 12, Reps: 5, Date: "2026-10-10"},
-		{ID: 5, Workout: 2, Value: 12, Reps: 3, Date: "2026-10-20"}, // fewer reps: not one
-		{ID: 6, Workout: 9, Value: 1, Date: "2026-10-20"},           // no such workout
+		{ID: 5, Workout: 2, Value: 12, Reps: 3, Date: "2026-10-20"},                     // fewer reps: not one
+		{ID: 6, Workout: 9, Value: 1, Date: "2026-10-20"},                               // no such workout
+		{ID: 7, Workout: 1, Value: 400, Vest: 9, VestUnit: wods.Kg, Date: "2026-10-20"}, // in a vest: its own first
+		{ID: 8, Workout: 1, Value: 270, Date: "2026-10-20"},                             // without: beats 4:40, not the vest
 	})
 	want := []Benchmark{
 		{Date: "2026-10-19", Workout: "Fran", Scoring: "time", Result: "4:40", Best: true, Prev: "5:00"},
 		{Date: "2026-10-19", Workout: "Fran", Scoring: "time", Result: "3:20", Scaled: true, First: true},
 		{Date: "2026-10-20", Workout: "Cindy", Scoring: "rounds", Result: "12 rounds + 3 reps"},
+		{Date: "2026-10-20", Workout: "Fran", Scoring: "time", Result: "6:40 with a 9 kg vest", First: true},
+		{Date: "2026-10-20", Workout: "Fran", Scoring: "time", Result: "4:30", Best: true, Prev: "4:40"},
 	}
 	if len(w.Benchmarks) != len(want) {
 		t.Fatalf("benchmarks = %+v", w.Benchmarks)

@@ -350,10 +350,18 @@ export const WOD_PRESETS = [
   { name: 'Fight Gone Bad', scoring: 'reps', description: '3 rounds, 1 min per station, 1 min rest\nWall Balls 9/6 kg\nSumo Deadlift High Pulls 34/25 kg\nBox Jumps 50 cm\nPush Presses 34/25 kg\nRow (calories)' },
 ];
 
-// Whether result a beats b: less time, more rounds (then reps), more reps
-// or more weight. A finished time beats every capped result (not done in
-// the time cap); capped ones count their reps.
+// The weighted vest a result was done in, kg to 10 g (20 lb is 9,07 kg),
+// 0 for none; as on the server (wods.go, VestKg).
+export const vestKg = (r) => (r.vest > 0 ? Math.round((r.vest_unit === 'lb' ? r.vest * 0.45359237 : r.vest) * 100) / 100 : 0);
+
+// Whether result a beats b. Results with and without a vest have bests of
+// their own (wodBoard), so this compares within one of them: a heavier
+// vest wins first, whatever the score, as a heavier lift does. At the same
+// vest: less time, more rounds (then reps), more reps or more weight; a
+// finished time beats every capped result (not done in the time cap), and
+// capped ones count their reps.
 export function betterResult(scoring, a, b) {
+  if (vestKg(a) !== vestKg(b)) return vestKg(a) > vestKg(b);
   if (scoring === 'time') {
     if (!!a.capped !== !!b.capped) return !a.capped;
     return a.capped ? a.value > b.value : a.value < b.value;
@@ -364,35 +372,49 @@ export function betterResult(scoring, a, b) {
 
 const byDateId = (a, b) => a.date.localeCompare(b.date) || a.id - b.id;
 
-// One row per workout, and one more for its scaled results, which have their
-// own best: the best with the one it beat (prev) and every result. A workout
-// without results gets an empty row. Rows with a best come first, the
-// newest best first.
+// The group a result's best is kept in: Rx or scaled, with a vest or
+// without ("rx", "rx|vest", "scaled", "scaled|vest").
+export const wodGroup = (r) => (r.scaled ? 'scaled' : 'rx') + (r.vest > 0 ? '|vest' : '');
+
+// One row per workout, and one more for its scaled results. Each row has a
+// kind without a vest and one with (kinds, those with results), each with
+// its own best, the one it beat (prev), its results and whether the best is
+// from the last days (recent). The row's best and prev are the vest kind's
+// when there is one (the harder go), else the other's. A workout without
+// results gets an empty row. Rows with a best come first, the newest best
+// first.
 export function wodBoard(workouts, results, today, days = 30) {
   const since = today ? iso(addDays(parse(today), -days)) : '';
   const rows = [];
   for (const w of workouts) {
     const mine = results.filter((r) => r.workout === w.id).sort(byDateId);
     const groups = [false, true].map((scaled) => [scaled, mine.filter((r) => !!r.scaled === scaled)]).filter(([, list]) => list.length);
-    if (!groups.length) rows.push({ key: `${w.id}|rx`, workout: w, scaled: false, best: null, prev: null, entries: [], recent: false });
+    if (!groups.length) rows.push({ key: `${w.id}|rx`, workout: w, scaled: false, best: null, prev: null, entries: [], kinds: [], recent: false });
     for (const [scaled, list] of groups) {
-      let best = null, prev = null;
-      for (const r of list) if (!best || betterResult(w.scoring, r, best)) { prev = best; best = r; }
-      rows.push({ key: `${w.id}|${scaled ? 'scaled' : 'rx'}`, workout: w, scaled, best, prev, entries: list, recent: !!since && best.date > since });
+      const kinds = [false, true].map((vest) => {
+        const entries = list.filter((r) => r.vest > 0 === vest);
+        let best = null, prev = null;
+        for (const r of entries) if (!best || betterResult(w.scoring, r, best)) { prev = best; best = r; }
+        return { vest, key: `${w.id}|${wodGroup({ scaled, vest: vest ? 1 : 0 })}`, best, prev, entries, recent: !!best && !!since && best.date > since };
+      }).filter((k) => k.entries.length);
+      const head = kinds.at(-1);
+      rows.push({ key: `${w.id}|${scaled ? 'scaled' : 'rx'}`, workout: w, scaled, best: head.best, prev: head.prev, entries: list, kinds, recent: kinds.some((k) => k.recent && k.prev) });
     }
   }
   return rows.sort((a, b) => (!a.best - !b.best) || (b.best && b.best.date.localeCompare(a.best.date)) || a.workout.name.localeCompare(b.workout.name) || a.scaled - b.scaled);
 }
 
-// The results that made a workout's best better, Rx and scaled apart; a
-// first result is no comparison.
+// The results that made a best better (Rx and scaled, with and without a
+// vest, apart); a first result is no comparison.
 export function wodBestResults(workouts, results) {
   const out = [];
   for (const row of wodBoard(workouts, results)) {
-    let best = null;
-    for (const r of row.entries) {
-      if (best && betterResult(row.workout.scoring, r, best)) out.push(r);
-      if (!best || betterResult(row.workout.scoring, r, best)) best = r;
+    for (const kind of row.kinds) {
+      let best = null;
+      for (const r of kind.entries) {
+        if (best && betterResult(row.workout.scoring, r, best)) out.push(r);
+        if (!best || betterResult(row.workout.scoring, r, best)) best = r;
+      }
     }
   }
   return out.sort(byDateId);

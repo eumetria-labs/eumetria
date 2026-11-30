@@ -72,7 +72,7 @@ func setupAccounts(ctx context.Context, store *auth.Store, demo bool) error {
 			if err != nil {
 				return err
 			}
-			in := wods.ResultInput{Value: r.Value, Reps: r.Reps, Scaled: r.Scaled, Capped: r.Capped, FitbitWorkout: r.FitbitWorkout, SessionID: session, Date: r.Date, Note: r.Note}
+			in := wods.ResultInput{Value: r.Value, Reps: r.Reps, Scaled: r.Scaled, Capped: r.Capped, Vest: r.Vest, VestUnit: r.VestUnit, FitbitWorkout: r.FitbitWorkout, SessionID: session, Date: r.Date, Note: r.Note}
 			if _, err := ws.AddResult(ctx, ids[r.Workout], in, u.ID); err != nil {
 				return err
 			}

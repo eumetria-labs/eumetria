@@ -4,7 +4,7 @@
 // leaves it out.
 
 import { logged, mean } from './format.js';
-import { bestEntries, liftBetter, liftKey, prompts, trainingDays, wodBestResults, workoutName } from './health.js';
+import { bestEntries, liftBetter, liftKey, prompts, trainingDays, wodBestResults, wodGroup, workoutName } from './health.js';
 
 // The years with data, newest first.
 export const yearsOf = (days) => [...new Set(days.map((d) => d.date.slice(0, 4)))].sort().reverse();
@@ -59,7 +59,7 @@ export function yearSummary(allDays, year, { lifts = [], wods = { workouts: [], 
       return { date: last.date, name: last.lift, reps: last.reps, kg: last.kg, n: list.length, from: before?.kg ?? null, fromReps: before?.reps ?? null };
     });
   const wodById = new Map(wods.workouts.map((w) => [w.id, w]));
-  const wodBests = groupBests(wodBestResults(wods.workouts, wods.results).filter((r) => inYear(r.date)), (r) => r.workout + '|' + !!r.scaled)
+  const wodBests = groupBests(wodBestResults(wods.workouts, wods.results).filter((r) => inYear(r.date)), (r) => r.workout + '|' + wodGroup(r))
     .map((list) => ({ date: list.at(-1).date, name: wodById.get(list[0].workout)?.name || '', workout: wodById.get(list[0].workout), result: list.at(-1), n: list.length }));
 
   const nights = days.filter((d) => d.sleep?.asleep);

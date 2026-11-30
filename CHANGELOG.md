@@ -13,7 +13,17 @@ The section of a release becomes its notes on GitHub; see
 
 ### Added
 
+- Benchmark workouts: **Weighted vest** on a result, in kg or lb. Results in a vest have their own best next to the one without (Murph with a vest, Murph without), shown both in the workout's window and as two lines in its chart; the list keeps one row per workout. Among results in a vest a heavier vest wins, then the score. The weekly review, the coach and the export know the vest.
 - Insights → Streaks: for food logged and each goal, the days in a row it was met, the longest streak so far, and when it was last missed — for alcohol, the last drink, how many days ago and its grams. Below them, the last training (with the days trained in the last 4 weeks) and the last weigh-in. Over everything synced, not just the range.
+
+### Changed
+
+- How a benchmark workout is scored now reads "For time", "AMRAP", "Max reps" and "Max weight", with a line under the choice on what each is for. The stored values are the same.
+- The weekly review and the coach name check-in answers by the words you picked ("energy low", "Muskelkater leicht"), not as a number from 1 to 5. Reviews already written keep their wording until rewritten.
+
+### Fixed
+
+- The result forms no longer show an empty "Fitbit workout" checkbox on a day without a workout.
 
 ## [1.0.1] - 2026-11-27
 

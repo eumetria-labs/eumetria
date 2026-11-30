@@ -165,8 +165,8 @@ test('lifts and benchmark workouts of the range, with their bests', () => {
   const get = (n) => tables.find(([name]) => name === n);
   assert.deepEqual(get('lifts')[2], [{ date: '2026-10-12', lift: 'Snatch', kg: 62.5, reps: 1, personal_best: true, note: 'finally' }]);
   assert.deepEqual(get('benchmark_results')[2], [
-    { date: '2026-10-13', workout: 'Fran', scoring: 'time', value: 290, reps_after_rounds: null, scaled: null, capped: null, personal_best: true, fitbit_workout: null, note: null },
-    { date: '2026-10-14', workout: 'Cindy', scoring: 'rounds', value: 15, reps_after_rounds: 7, scaled: true, capped: null, personal_best: null, fitbit_workout: null, note: null },
+    { date: '2026-10-13', workout: 'Fran', scoring: 'time', value: 290, reps_after_rounds: null, scaled: null, capped: null, vest: null, vest_unit: null, personal_best: true, fitbit_workout: null, note: null },
+    { date: '2026-10-14', workout: 'Cindy', scoring: 'rounds', value: 15, reps_after_rounds: 7, scaled: true, capped: null, vest: null, vest_unit: null, personal_best: null, fitbit_workout: null, note: null },
   ]);
   assert.equal(get('benchmark_workouts')[2].length, 2);
   // Without them (as before), no such tables.

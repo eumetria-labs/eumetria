@@ -116,15 +116,16 @@ type Event struct {
 const eventsAhead = 90
 
 // Benchmark is one noted result of a benchmark workout, written as people
-// say it ("4:12", "12 rounds + 5 reps").
+// say it ("4:12", "12 rounds + 5 reps", "1:02:30 with a 9 kg vest").
 type Benchmark struct {
 	Date    string `json:"date"`
 	Workout string `json:"workout"`
 	Scoring string `json:"scored_by"`
 	Result  string `json:"result"`
 	Scaled  bool   `json:"scaled,omitempty"`
-	// Better than every earlier result of this workout, Rx and scaled
-	// counted apart; the first result is neither a best nor compared.
+	// Better than every earlier result of this workout, Rx and scaled, with
+	// and without a vest counted apart; the first result is neither a best
+	// nor compared.
 	Best  bool   `json:"new_personal_best,omitempty"`
 	Prev  string `json:"previous_best,omitempty"`
 	First bool   `json:"first_result_noted,omitempty"`
@@ -186,17 +187,19 @@ type Day struct {
 	LoadRatio  float64  `json:"training_load_ratio,omitempty"`
 	// Alcohol in the foods logged, g.
 	AlcoholG float64 `json:"alcohol_g,omitempty"`
-	// The morning check-in (1 low to 5 high) and the day's tags.
+	// The morning check-in (in words) and the day's tags.
 	Checkin *Checkin `json:"checkin,omitempty"`
 	Tags    []string `json:"tags,omitempty"`
 }
 
-// Checkin is how the day felt, as noted that morning.
+// Checkin is how the day felt, as noted that morning: each answer as the
+// word the page shows (checkins.Words), so the review writes "energy low",
+// not "energy 2".
 type Checkin struct {
-	Energy   *int   `json:"energy_1_to_5,omitempty"`
-	Soreness *int   `json:"soreness_1_to_5,omitempty"`
-	Stress   *int   `json:"stress_1_to_5,omitempty"`
-	Mood     *int   `json:"mood_1_to_5,omitempty"`
+	Energy   string `json:"energy,omitempty"`
+	Soreness string `json:"soreness,omitempty"`
+	Stress   string `json:"stress,omitempty"`
+	Mood     string `json:"mood,omitempty"`
 	Note     string `json:"note,omitempty"`
 }
 
@@ -666,9 +669,10 @@ func (w *Week) AddBenchmarks(workouts []wods.Workout, results []wods.Result) {
 		}
 		return sorted[i].ID < sorted[j].ID
 	})
+	// Rx and scaled, with and without a vest: each has its own best.
 	type key struct {
-		wod    int64
-		scaled bool
+		wod          int64
+		scaled, vest bool
 	}
 	best := map[key]wods.Result{}
 	for _, r := range sorted {
@@ -676,13 +680,13 @@ func (w *Week) AddBenchmarks(workouts []wods.Workout, results []wods.Result) {
 		if !ok {
 			continue
 		}
-		k := key{r.Workout, r.Scaled}
+		k := key{r.Workout, r.Scaled, r.Vest > 0}
 		prev, seen := best[k]
 		better := !seen || wods.Better(wd.Scoring, r, prev)
 		if r.Date >= w.From && r.Date <= last {
-			b := Benchmark{Date: r.Date, Workout: clip(wd.Name, nameMax), Scoring: wd.Scoring, Result: wods.Format(wd.Scoring, r), Scaled: r.Scaled, Note: clip(r.Note, noteMax), First: !seen, DoneIn: w.sessions[r.FitbitWorkout]}
+			b := Benchmark{Date: r.Date, Workout: clip(wd.Name, nameMax), Scoring: wd.Scoring, Result: wods.Describe(wd.Scoring, r), Scaled: r.Scaled, Note: clip(r.Note, noteMax), First: !seen, DoneIn: w.sessions[r.FitbitWorkout]}
 			if seen && better {
-				b.Best, b.Prev = true, wods.Format(wd.Scoring, prev)
+				b.Best, b.Prev = true, wods.Describe(wd.Scoring, prev)
 			}
 			w.Benchmarks = append(w.Benchmarks, b)
 		}
@@ -788,7 +792,8 @@ func (w *Week) AddCheckins(all []checkins.Checkin) {
 		d := &w.Days[i]
 		c, ok := by[d.Date]
 		if ok && (c.Energy != nil || c.Soreness != nil || c.Stress != nil || c.Mood != nil || c.Note != "") {
-			d.Checkin = &Checkin{Energy: c.Energy, Soreness: c.Soreness, Stress: c.Stress, Mood: c.Mood, Note: c.Note}
+			d.Checkin = &Checkin{Energy: checkins.Word("energy", c.Energy), Soreness: checkins.Word("soreness", c.Soreness),
+				Stress: checkins.Word("stress", c.Stress), Mood: checkins.Word("mood", c.Mood), Note: c.Note}
 		}
 		tags := slices.Clone(c.Tags)
 		if d.AlcoholG >= alcoholDay && !slices.Contains(tags, "alcohol") && !slices.Contains(c.Dismissed, "alcohol") {

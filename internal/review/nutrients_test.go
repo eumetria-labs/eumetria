@@ -58,7 +58,7 @@ func TestAddCheckins(t *testing.T) {
 	if len(w.Days[1].Tags) != 0 || w.Days[1].Checkin != nil {
 		t.Errorf("alcohol tag removed: %+v", w.Days[1])
 	}
-	if !slices.Equal(w.Days[2].Tags, []string{"sick"}) || *w.Days[2].Checkin.Energy != 2 {
+	if !slices.Equal(w.Days[2].Tags, []string{"sick"}) || w.Days[2].Checkin.Energy != "low" {
 		t.Errorf("sick: %+v", w.Days[2])
 	}
 	if len(w.Days[3].Tags) != 0 {

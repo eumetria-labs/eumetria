@@ -27,7 +27,16 @@ A lift's window:
 
 ## Benchmark workouts
 
-**New workout** creates a workout you do again and again: a famous one like Fran, Cindy or Murph (typing its name fills in the rest) or one your box repeats. It has a name, how it's scored (for time, rounds and reps, reps or weight) and the workout as written. Each result gets a date, an optional note and **Scaled** when you did it lighter or easier, which keeps its own best.
+**New workout** creates a workout you do again and again: a famous one like Fran, Cindy or Murph (typing its name fills in the rest) or one your box repeats. It has a name, how it's scored and the workout as written:
+
+- **For time:** done as fast as you can (Fran, Murph); less time is better.
+- **AMRAP:** as many rounds as possible in a set time (Cindy): the full rounds, plus the reps of the round you were in.
+- **Max reps:** all the reps in a set time: Fight Gone Bad, a Tabata, or an EMOM scored by its reps.
+- **Max weight:** the heaviest weight you got, like a 1RM clean in 15 minutes.
+
+Each result gets a date, an optional note and **Scaled** when you did it lighter or easier, which keeps its own best.
+
+**Weighted vest** (off by default) notes the vest you wore, in kg or lb: everything you wear, the vest and its plates. Results in a vest have a best of their own, next to the best without one, as scaled results do: Murph keeps one row in the list (showing the vest's best when there is one), and its window shows both bests and charts them as two lines. Among the results in a vest a heavier vest beats a lighter one, whatever the score; at the same vest the score decides.
 
 A workout for time can have a time cap: a result that didn't finish is noted as the reps done and ranks below every finished time. How a workout is scored can't change once it has results. Its window charts the results (faster is up for times).
 

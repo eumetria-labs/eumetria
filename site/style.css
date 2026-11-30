@@ -903,6 +903,11 @@ main.loading .tiles .tile { box-shadow: none; }
 .prog-legend { display: flex; gap: 14px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
 .prog-legend .key { display: inline-block; width: 14px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--s3); }
 .prog-legend .key.scaled { border-top: 2px dashed var(--muted); }
+/* Results in a weighted vest: a line (and best) of their own, in blue. */
+.prog-line.vest { stroke: var(--s1); }
+.prog-dot.vest { stroke: var(--s1); }
+.prog-dot.vest.pb { fill: var(--s1); }
+.prog-legend .key.vest { border-top-color: var(--s1); }
 .lift-session { flex: none; }
 .prog-legend .key.pb { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--s3); }
 /* The plate calculator: one side of the bar, in the competition colours. */
@@ -954,6 +959,9 @@ button.lift-pct-cell:hover { background: var(--wash); }
 .lift-field .lbl { color: var(--ink-2); font-weight: 550; }
 .lift-field .field { width: 100%; }
 .lift-field .hint { font-size: 12px; }
+/* A weighted vest's weight and its unit (kg or lb) side by side. */
+.vest-load { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.lift-field .vest-load .vest-unit { width: auto; }
 .lift-form .lock-error[hidden] { display: none; }
 .pill-btn.danger { color: var(--over); margin-left: auto; }
 .load-zone-band { fill: var(--wash); }
@@ -2398,7 +2406,7 @@ textarea.field.note-input[hidden], .note-preview[hidden] { display: none; }
 .ses-top .field { width: 100%; min-width: 0; }
 .session-form > *, .ses-ex > *, .ses-sets > * { min-width: 0; }
 .ses-set .field { width: 100%; }
-.session-form .lift-check[hidden] { display: none; }
+.lift-check[hidden] { display: none; }
 /* The Training form (PLAN 14b): its workouts as chips, folding parts. */
 .ses-wbox { display: grid; gap: 6px; }
 .ses-wbox .lbl { font-size: 13px; }

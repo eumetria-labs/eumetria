@@ -258,11 +258,11 @@ function bestTables({ lifts = [], wods = { workouts: [], results: [] } }, from, 
   return [
     table('lifts', ['date', 'lift', 'kg', 'reps', 'personal_best', 'note'],
       lifts.filter(inRange).sort(byDate).map((e) => ({ ...e, personal_best: liftPb.has(e.id), note: e.note || null }))),
-    table('benchmark_results', ['date', 'workout', 'scoring', 'value', 'reps_after_rounds', 'scaled', 'capped', 'personal_best', 'fitbit_workout', 'note'],
+    table('benchmark_results', ['date', 'workout', 'scoring', 'value', 'reps_after_rounds', 'scaled', 'capped', 'vest', 'vest_unit', 'personal_best', 'fitbit_workout', 'note'],
       wods.results.filter((r) => inRange(r) && byId.has(r.workout)).sort(byDate).map((r) => ({
         date: r.date, workout: byId.get(r.workout).name, scoring: byId.get(r.workout).scoring, value: r.value,
         reps_after_rounds: byId.get(r.workout).scoring === 'rounds' ? r.reps || 0 : null, scaled: !!r.scaled, capped: !!r.capped,
-        personal_best: wodPb.has(r.id), fitbit_workout: r.fitbit_workout || null, note: r.note || null,
+        vest: r.vest > 0 ? r.vest : null, vest_unit: r.vest > 0 ? r.vest_unit || 'kg' : null, personal_best: wodPb.has(r.id), fitbit_workout: r.fitbit_workout || null, note: r.note || null,
       }))),
     table('benchmark_workouts', ['name', 'scoring', 'time_cap_s', 'description'],
       wods.workouts.map((w) => ({ name: w.name, scoring: w.scoring, time_cap_s: w.time_cap || null, description: w.description || null }))),

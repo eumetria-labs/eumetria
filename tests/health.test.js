@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trainingDays, trainingSummary, wodBestResults, bestEntries, platesFor, bestDays, bestsReadiness, betterResult, fmtClock, parseClock, wodBestDays, wodBoard, dayActivities, liftBoard, liftBetter, linkSuggestions, liftEstimate, unclaimedWorkouts, unreviewedWorkouts, loadLabel, oneRepMax, percentages, nightBreaks, personalBests, speedLabel, trainingWeek, stageRow, workoutName, zoneOf, zoneRuns, zoneShares, strengthTrend, retestDue, sessionVolumes, sessionWeeks, sessionEntries, bestCandidates } from '../site/js/health.js';
+import { trainingDays, trainingSummary, wodBestResults, bestEntries, platesFor, bestDays, bestsReadiness, betterResult, fmtClock, parseClock, wodBestDays, wodBoard, dayActivities, liftBoard, liftBetter, linkSuggestions, liftEstimate, unclaimedWorkouts, unreviewedWorkouts, loadLabel, oneRepMax, percentages, nightBreaks, personalBests, speedLabel, trainingWeek, stageRow, workoutName, zoneOf, zoneRuns, zoneShares, strengthTrend, retestDue, sessionVolumes, sessionWeeks, sessionEntries, bestCandidates, vestKg, wodGroup } from '../site/js/health.js';
 
 test('zoneOf uses the lower bounds of moderate, vigorous and peak', () => {
   const limits = [109, 133, 163];
@@ -157,7 +157,7 @@ test('benchmark workouts: a best per workout, Rx and scaled apart', () => {
   ];
   const rows = wodBoard([fran, cindy, grace], results, '2026-11-10');
   assert.deepEqual(rows.map((x) => [x.key, x.best?.id ?? null, x.prev?.id ?? null, x.recent]), [
-    ['2|rx', 7, 6, true], ['1|scaled', 4, null, true], ['1|rx', 2, 1, false], ['3|rx', null, null, false],
+    ['2|rx', 7, 6, true], ['1|scaled', 4, null, false], ['1|rx', 2, 1, false], ['3|rx', null, null, false],
   ]);
   assert.deepEqual(wodBestDays([fran, cindy, grace], results), ['2026-09-01', '2026-10-01', '2026-11-08']);
   assert.ok(betterResult('time', { value: 1 }, { value: 2 }) && betterResult('load', { value: 2 }, { value: 1 }));
@@ -187,6 +187,28 @@ test('capped results rank below finished times and count reps', () => {
   const rs = [{ id: 1, workout: 1, value: 150, capped: true, date: '2026-09-01' }, { id: 2, workout: 1, value: 1190, date: '2026-10-01' }, { id: 3, workout: 1, value: 190, capped: true, date: '2026-11-01' }];
   assert.deepEqual(wodBestResults([chipper], rs).map((r) => r.id), [2]);
   assert.deepEqual(bestEntries([{ id: 1, lift: 'Snatch', kg: 60, reps: 1, date: '2026-01-01' }, { id: 2, lift: 'Snatch', kg: 65, reps: 1, date: '2026-02-01' }]).map((e) => e.id), [2]);
+});
+
+test('benchmark workouts: with and without a vest apart; in a vest, a heavier one wins first', () => {
+  const none = { value: 3600 }, kg9 = { value: 5400, vest: 9, vest_unit: 'kg' }, lb20 = { value: 5600, vest: 20, vest_unit: 'lb' };
+  assert.equal(vestKg(lb20), 9.07);
+  assert.equal(vestKg(none), 0);
+  assert.ok(betterResult('time', kg9, none) && !betterResult('time', none, kg9));
+  assert.ok(betterResult('time', lb20, kg9));
+  assert.ok(betterResult('time', { value: 5000, vest: 9, vest_unit: 'kg' }, kg9));
+  assert.ok(betterResult('time', { value: 200, capped: true, vest: 10 }, lb20));
+  assert.ok(betterResult('rounds', { value: 10, vest: 5 }, { value: 20 }));
+  const murph = { id: 1, name: 'Murph', scoring: 'time' };
+  const rs = [{ id: 1, workout: 1, ...none, date: '2026-09-01' }, { id: 2, workout: 1, ...kg9, date: '2026-10-01' }, { id: 3, workout: 1, value: 3500, date: '2026-11-01' }];
+  // 3 beats 1 without a vest; 2 is the first in one, no comparison.
+  assert.deepEqual(wodBestResults([murph], rs).map((r) => r.id), [3]);
+  const [row] = wodBoard([murph], rs, '2026-11-10');
+  assert.equal(row.kinds.length, 2);
+  assert.deepEqual(row.kinds.map((k) => [k.vest, k.best.id, k.prev?.id ?? null]), [[false, 3, 1], [true, 2, null]]);
+  // One row for the workout, showing the vest's best; new because of the other kind.
+  assert.equal(row.best.id, 2);
+  assert.equal(row.recent, true);
+  assert.equal(wodGroup({ scaled: true, vest: 9 }), 'scaled|vest');
 });
 
 test('training days: workouts without walks, noted results and bests', () => {
