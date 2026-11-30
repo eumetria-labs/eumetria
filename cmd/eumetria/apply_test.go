@@ -203,3 +203,27 @@ func TestAutoInstallOncePerDay(t *testing.T) {
 		t.Error("installed while off")
 	}
 }
+
+// An update that didn't restart Eumetria (only claude-runner changed)
+// leaves "updating" behind until the updater says its job is over.
+func TestSettleAfterAnUpdateWithoutRestart(t *testing.T) {
+	u := newUpdates()
+	u.apply = applyState{Step: "updating", Tag: "latest", Job: "20261130T030022Z"}
+	running := updater.Status{Job: &updater.Job{ID: "20261130T030022Z", State: "running", Step: "pull"}}
+	for _, v := range []updaterView{{}, {Present: true, Error: "updater: 502"}, {Present: true, Status: &running}} {
+		u.settle(v)
+		if u.applying().Step != "updating" {
+			t.Fatalf("settled by %+v", v)
+		}
+	}
+	u.settle(updaterView{Present: true, Status: &updater.Status{History: []updater.Job{{ID: "20261130T030022Z", State: "done"}}}})
+	if s := u.applying(); s.Step != "" || s.Running {
+		t.Fatalf("apply after the job ended: %+v", s)
+	}
+	// A backup still running is never ended this way.
+	u.apply = applyState{Running: true, Step: "backup"}
+	u.settle(updaterView{Present: true, Status: &updater.Status{}})
+	if u.applying().Step != "backup" {
+		t.Fatal("the backup step was ended")
+	}
+}

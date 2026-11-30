@@ -59,6 +59,22 @@ func (u *updates) setApply(f func(s *applyState)) {
 	u.mu.Unlock()
 }
 
+// settle ends "updating" once the updater has no job running and this
+// Eumetria is still the one that asked: the update didn't need to restart
+// it (only claude-runner changed, or nothing did) or stopped before, and
+// the updater's history, which the page shows, says how it went. Without
+// it the page would follow an update that is over, without a button.
+func (u *updates) settle(v updaterView) {
+	if v.Status == nil || v.Status.Job != nil {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !u.apply.Running && u.apply.Step == "updating" {
+		u.apply = applyState{}
+	}
+}
+
 // updateTag is the tag an update of kind installs: "latest" on edge; on
 // stable the running release's major (an edge build switching to stable:
 // the major of the newest release); for "major" the newer major of the

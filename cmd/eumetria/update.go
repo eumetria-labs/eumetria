@@ -345,6 +345,8 @@ func (a *app) updateGet(w http.ResponseWriter, req *http.Request, _ *principal) 
 		last = nil
 	}
 	b := update.ParseBuild(appVersion)
+	up := updaterInfo(ctx)
+	a.updates.settle(up)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":  appVersion,
 		"build":    b.Kind,
@@ -360,7 +362,7 @@ func (a *app) updateGet(w http.ResponseWriter, req *http.Request, _ *principal) 
 		// The updater container (updater.go): whether it is there, and
 		// its tag, the host, the running job and the last updates. Without
 		// it the page shows the command to run instead of a button.
-		"updater": updaterInfo(ctx),
+		"updater": up,
 		"system":  a.system(ctx, v),
 	})
 }

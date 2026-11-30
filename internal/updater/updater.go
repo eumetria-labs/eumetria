@@ -421,6 +421,7 @@ func (u *Updater) run(ctx context.Context) {
 		return
 	}
 	changed, updaterChanged := false, false
+	want := map[string]string{} // service → the image ID it runs after the update
 	for _, s := range ss {
 		img, err := u.Docker.Image(ctx, s.Repo+":"+j.Tag)
 		if err != nil {
@@ -428,6 +429,7 @@ func (u *Updater) run(ctx context.Context) {
 			u.finish("failed", err)
 			return
 		}
+		want[s.Name] = img.ID
 		if img.ID != s.Container.Image {
 			changed = true
 			updaterChanged = updaterChanged || s.Kind == "updater"
@@ -449,9 +451,8 @@ func (u *Updater) run(ctx context.Context) {
 	}
 
 	u.step("restart")
-	others := names(ss, "updater")
-	if out, err := u.Compose(ctx, append([]string{"up", "--detach", "--no-deps"}, others...)...); err != nil {
-		u.rollback(ctx, ss, j, fmt.Errorf("docker compose up: %v: %s", err, tail(out)))
+	if err := u.up(ctx, ss, want); err != nil {
+		u.rollback(ctx, ss, j, err)
 		return
 	}
 	u.step("health")
@@ -488,6 +489,61 @@ func (u *Updater) schemaOK(ctx context.Context, running, next string) error {
 		return nil
 	}
 	return fmt.Errorf("%w (%d, running %d): the switch waits for a release that has caught up", ErrSchema, want, have)
+}
+
+// up brings the services but the updater onto the image IDs in want.
+// docker compose decides by its own label whether a service's image
+// changed, and that label can miss a new image under the same tag (seen in
+// production with claude-runner, compose 5.8.0 and the containerd image
+// store: "Running", for nights on end, while the update said done). So the
+// services not on their image yet are recreated by force, and afterwards
+// each must run it.
+func (u *Updater) up(ctx context.Context, ss []service, want map[string]string) error {
+	var same, stale []string
+	for _, s := range ss {
+		if s.Kind == "updater" {
+			continue
+		}
+		if c, err := u.Docker.Container(ctx, s.Container.Name); err == nil && c.Image == want[s.Name] {
+			same = append(same, s.Name)
+		} else {
+			stale = append(stale, s.Name)
+		}
+	}
+	// The ones on their image already: compose still recreates them when
+	// compose.yaml changed for them (the tag, on a switch of the channel).
+	for _, run := range []struct {
+		flags, services []string
+	}{{[]string{"--detach", "--no-deps"}, same}, {[]string{"--detach", "--no-deps", "--force-recreate"}, stale}} {
+		if len(run.services) == 0 {
+			continue
+		}
+		if out, err := u.Compose(ctx, slices.Concat([]string{"up"}, run.flags, run.services)...); err != nil {
+			return fmt.Errorf("docker compose up: %v: %s", err, tail(out))
+		}
+	}
+	for _, s := range ss {
+		if s.Kind == "updater" {
+			continue
+		}
+		c, err := u.Docker.Container(ctx, s.Container.Name)
+		if err != nil {
+			return fmt.Errorf("%s doesn't exist after docker compose up: %v", s.Name, err)
+		}
+		if c.Image != want[s.Name] {
+			return fmt.Errorf("%s still runs %s after docker compose up, not %s", s.Name, short(c.Image), short(want[s.Name]))
+		}
+	}
+	return nil
+}
+
+// short is an image ID as docker ps shows it.
+func short(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	return id
 }
 
 func (u *Updater) find(ss []service, kind string) service {
@@ -568,8 +624,12 @@ func (u *Updater) rollback(ctx context.Context, ss []service, j *Job, cause erro
 			return
 		}
 	}
-	if out, err := u.Compose(ctx, append([]string{"up", "--detach", "--no-deps"}, names(ss, "updater")...)...); err != nil {
-		u.finish("failed", fmt.Errorf("%v; going back failed too: docker compose up: %v: %s", cause, err, tail(out)))
+	old := map[string]string{}
+	for _, s := range ss {
+		old[s.Name] = s.Container.Image
+	}
+	if err := u.up(ctx, ss, old); err != nil {
+		u.finish("failed", fmt.Errorf("%v; going back failed too: %v", cause, err))
 		return
 	}
 	if err := u.healthy(ctx, ss); err != nil {

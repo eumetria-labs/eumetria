@@ -27,6 +27,8 @@ type world struct {
 	images     map[string]Image      // by ref and by ID
 	registry   map[string]string     // ref → the image ID a pull gets
 	bad        map[string]bool       // image IDs that never get healthy
+	sticky     map[string]bool       // services compose recreates only with --force-recreate
+	frozen     map[string]bool       // services compose never recreates
 	usesTag    bool                  // compose.yaml uses ${EUMETRIA_TAG}
 	calls      [][]string
 	tagged     []string
@@ -34,7 +36,8 @@ type world struct {
 }
 
 func newWorld(t *testing.T) *world {
-	w := &world{t: t, dir: t.TempDir(), containers: map[string]*Container{}, images: map[string]Image{}, registry: map[string]string{}, bad: map[string]bool{}, usesTag: true}
+	w := &world{t: t, dir: t.TempDir(), containers: map[string]*Container{}, images: map[string]Image{}, registry: map[string]string{}, bad: map[string]bool{},
+		sticky: map[string]bool{}, frozen: map[string]bool{}, usesTag: true}
 	add := func(service, name, repo, id, version string) {
 		w.containers[name] = &Container{ID: "c-" + name, Name: name, Image: id, Ref: repo + ":1", State: "running",
 			Labels: map[string]string{"com.docker.compose.project": "eumetria", "com.docker.compose.service": service}}
@@ -164,8 +167,9 @@ func (w *world) compose(_ context.Context, args ...string) (string, error) {
 			}
 		}
 	case "up":
+		force := slices.Contains(args, "--force-recreate")
 		for _, svc := range args[1:] {
-			if strings.HasPrefix(svc, "--") {
+			if strings.HasPrefix(svc, "--") || w.frozen[svc] || w.sticky[svc] && !force {
 				continue
 			}
 			for _, c := range w.containers {
@@ -257,7 +261,7 @@ func TestUpdate(t *testing.T) {
 	}
 	// Only Eumetria's services, never nginx; the updater isn't recreated
 	// by itself but by the helper.
-	want := [][]string{{"config", "--images"}, {"pull", "--quiet", "claude-runner", "eumetria", "updater"}, {"up", "--detach", "--no-deps", "claude-runner", "eumetria"}}
+	want := [][]string{{"config", "--images"}, {"pull", "--quiet", "claude-runner", "eumetria", "updater"}, {"up", "--detach", "--no-deps", "--force-recreate", "claude-runner", "eumetria"}}
 	if !slices.EqualFunc(w.calls, want, slices.Equal) {
 		t.Errorf("compose calls %q", w.calls)
 	}
@@ -294,6 +298,48 @@ func TestNothingNew(t *testing.T) {
 	}
 	if len(w.calls) != 2 {
 		t.Errorf("calls %q", w.calls)
+	}
+}
+
+// A security rebuild of claude-runner alone, which compose doesn't see as
+// a new image (production, compose 5.8.0): the updater recreates it by
+// force and leaves Eumetria running.
+func TestComposeMissesANewImage(t *testing.T) {
+	w := newWorld(t)
+	w.sticky["claude-runner"] = true
+	w.image("sha-run-1.0.1", "sha-run-1.0.1", "1.0.0")
+	w.registry[prefix+"-claude-runner:1"] = "sha-run-1.0.1"
+	u := w.updater()
+	u.Start(context.Background(), "1", "")
+	if j := wait(t, u); j.State != "done" || j.Handover {
+		t.Fatalf("job %+v", j)
+	}
+	want := [][]string{{"config", "--images"}, {"pull", "--quiet", "claude-runner", "eumetria", "updater"},
+		{"up", "--detach", "--no-deps", "eumetria"}, {"up", "--detach", "--no-deps", "--force-recreate", "claude-runner"}}
+	if !slices.EqualFunc(w.calls, want, slices.Equal) {
+		t.Errorf("compose calls %q", w.calls)
+	}
+	if c := w.containers["claude-runner"]; c.Image != "sha-run-1.0.1" {
+		t.Errorf("claude-runner runs %s", c.Image)
+	}
+	if c := w.containers["eumetria"]; c.ID != "c-eumetria-sha-app-1.0" || c.Image != "sha-app-1.0" {
+		t.Errorf("eumetria %+v", c)
+	}
+}
+
+// An update after which a container still runs its old image isn't done.
+func TestStillTheOldImageGoesBack(t *testing.T) {
+	w := newWorld(t)
+	w.release("1", "1.1.0")
+	w.frozen["claude-runner"] = true
+	u := w.updater()
+	u.Start(context.Background(), "1", "")
+	j := wait(t, u)
+	if j.State != "rolled_back" || !strings.Contains(j.Error, "claude-runner still runs sha-run-1.0") {
+		t.Fatalf("job %+v", j)
+	}
+	if c := w.containers["eumetria"]; c.Image != "sha-app-1.0" {
+		t.Errorf("eumetria runs %s after going back", c.Image)
 	}
 }
 
