@@ -151,6 +151,7 @@ func (a *app) checkUpdates(ctx context.Context) bool {
 	if err == nil && res.Available {
 		log.Printf("update: %s is available on the %s channel (running %s)", res.Target, res.Channel, appVersion)
 		a.mailUpdate(context.WithoutCancel(ctx), v, res)
+		a.pushUpdate(context.WithoutCancel(ctx), v, res)
 	}
 	return true
 }
@@ -354,6 +355,7 @@ func (a *app) updateGet(w http.ResponseWriter, req *http.Request, _ *principal) 
 		"auto":     v.UpdateAuto,
 		"time":     v.UpdateTime,
 		"mail":     v.UpdateMail,
+		"push":     v.UpdatePush,
 		"mail_on":  v.SMTP.Ready(),
 		"last":     last,
 		"checking": checking,

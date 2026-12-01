@@ -35,6 +35,7 @@ A chat on the dashboard: the speech-bubble button in the top bar. You ask about 
 - Only roles with **Ask the coach** (`use.coach`) can use it; admins always can. Claude sees only what the asker's role sees.
 - On the API a question costs about $0.20 with Opus, $0.10 with Sonnet and under a cent with Haiku; admins see each answer's cost under it. Follow-up questions in the same chat cost less (the instructions and tools are cached), and send the last 10 questions and answers along.
 - Chats belong to the person who asked, are kept in `app.db`, and can be deleted.
+- It knows your sex, age and height from **Profile → Account** when you entered them, to put a weight or an intake in context; only roles that see health data get them.
 - No diagnoses, and the data is treated as data: text in food names or notes is never followed as an instruction.
 
 :::note[nginx]

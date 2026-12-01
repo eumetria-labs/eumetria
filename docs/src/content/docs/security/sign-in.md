@@ -52,6 +52,15 @@ Mail goes only to an address its user confirmed with a link (**Profile → Accou
 Use a sender address your mail provider may send for. With SPF and DKIM for its domain, Gmail and GMX refuse mail from anything else after the server accepted it: the log says "sent" and nothing arrives.
 :::
 
+## Notifications
+
+The same alerts can show up as notifications on your phone or computer, with or without e-mail: **Settings → Devices & API tokens → Notifications → Turn on for this device**, in each browser you want them in. On an iPhone, add the page to the home screen first; iOS gives notifications only to installed web apps.
+
+- They belong to the session that turned them on: signing out there, ending that session or **sign out everywhere** stops them. The list shows the devices that get them, and each can be turned off from any other.
+- What a notification says is encrypted for that browser alone (Web Push). The push service of the browser's maker (Google, Mozilla, Apple, Microsoft) passes it on without being able to read it; the server sends to no other address.
+- **Send a test** checks it arrives. At most 20 notifications per person per hour.
+- Admins can also get one per new version: **Settings → Update → Notify my devices when an update is out**.
+
 ## API tokens
 
 Scripts use an API token instead of a password (**Settings → Devices & API tokens**). It carries permissions, `read` (the data the account's role sees), `sync` (if the role may sync) and/or `mcp` (only the [MCP server](/eumetria/connect/mcp/)), and an expiry. It's shown only once.

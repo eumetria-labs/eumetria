@@ -315,13 +315,15 @@ export function openWod(id, returnFocus) {
 }
 
 // The share picture of a workout: its bests (Rx and scaled), the workout
-// as written, the progress and the latest results.
+// as written, the progress and the latest results; the box in the footer.
 function wodCard(w) {
   const rows = wodBoard([w], state.wods.results, state.today).filter((r) => r.best);
   const mine = state.wods.results.filter((r) => r.workout === w.id).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
   const prog = wodProgress(w);
   return {
     icon: '⏱️', title: w.name, accent: 's3',
+    // The footer names the box where it was done (Profile → About you).
+    source: state.wods.box ? `📍 ${state.wods.box}` : '',
     sub: SCORING[w.scoring]() + (w.time_cap ? ` · ${t('time cap {time}', { time: fmtClock(w.time_cap) })}` : ''),
     blocks: [
       // A tile per best (at most three), and the number of results.
@@ -550,7 +552,7 @@ export function openWorkoutForm({ workout, returnFocus, after, onCreated }) {
     removeAsk: results ? t('Delete this workout and its {n} results?', { n: results }) : t('Delete this workout?'),
     done: async (res, gone) => {
       if (gone) {
-        state.wods = { workouts: state.wods.workouts.filter((w) => w.id !== workout.id), results: state.wods.results.filter((r) => r.workout !== workout.id) };
+        state.wods = { ...state.wods, workouts: state.wods.workouts.filter((w) => w.id !== workout.id), results: state.wods.results.filter((r) => r.workout !== workout.id) };
       } else {
         const saved = await res.json();
         const others = state.wods.workouts.filter((w) => w.id !== saved.id);

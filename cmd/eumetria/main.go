@@ -378,9 +378,11 @@ func syncOnce(ctx context.Context, cfg config) error {
 		benchmarks := struct {
 			Workouts []wods.Workout `json:"workouts"`
 			Results  []wods.Result  `json:"results"`
-		}{[]wods.Workout{}, []wods.Result{}}
+			Box      string         `json:"box"`
+		}{[]wods.Workout{}, []wods.Result{}, ""}
 		if cfg.demo {
 			benchmarks.Workouts, benchmarks.Results = demo.Wods(cfg.now())
+			benchmarks.Box = demo.Box
 		}
 		if err := store.WriteJSON(filepath.Join(filepath.Dir(cfg.outPath), "wods.json"), benchmarks, false); err != nil {
 			return err

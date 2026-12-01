@@ -176,7 +176,9 @@ func (a *app) alert(ctx context.Context, u *auth.User, kind, detail, ip string) 
 }
 
 // alertTo is alert, to addr instead of u's confirmed address when set.
+// The devices with notifications on get it too (push.go).
 func (a *app) alertTo(ctx context.Context, u *auth.User, addr, kind, detail, ip string) {
+	a.pushAlert(ctx, u, kind, detail)
 	v, ok := a.mailValues(ctx)
 	if !ok {
 		return
@@ -220,8 +222,9 @@ func (a *app) mailBody(v settings.Values, lang, line, ip string, notYou bool) st
 }
 
 // alertAdmins mails every admin with a confirmed address about something
-// that concerns admin or sync rights.
+// that concerns admin or sync rights, and notifies their devices.
 func (a *app) alertAdmins(ctx context.Context, en, de string) {
+	a.pushAdmins(ctx, en, de)
 	v, ok := a.mailValues(ctx)
 	if !ok {
 		return

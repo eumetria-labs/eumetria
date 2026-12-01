@@ -28,13 +28,17 @@ export async function renderAccount(body) {
   body.replaceChildren(pictureSection(p), aboutSection(p));
 }
 
-// renderDevices draws the API tokens and the signed-in devices into body;
-// newToken is one just made, shown this once.
+// renderDevices draws the signed-in devices, the notifications and the API
+// tokens into body; newToken is one just made, shown this once.
 export async function renderDevices(body, newToken) {
-  const [tokens, sessions] = await Promise.all(['tokens', 'sessions'].map((p) => api(p).catch(() => null)));
+  const [tokens, sessions, push] = await Promise.all(['tokens', 'sessions', 'push'].map((p) => api(p).catch(() => null)));
   if (!tokens?.ok || !sessions?.ok) return failed(body);
   const again = () => renderDevices(body);
-  body.replaceChildren(sessionsSection(await sessions.json(), again), tokensSection(body, await tokens.json(), newToken));
+  body.replaceChildren(...[
+    sessionsSection(await sessions.json(), again),
+    push?.ok && pushSection(await push.json(), again),
+    tokensSection(body, await tokens.json(), newToken),
+  ].filter(Boolean));
 }
 
 function section(title, note) {
@@ -107,7 +111,8 @@ function pictureSection(p) {
 const PROFILE_ERRORS = {
   bad_person_name: () => t('Names can have up to 64 characters.'),
   bad_email: () => t('That isn’t an e-mail address.'),
-  bad_instagram: () => t('Instagram handles have up to 30 letters, digits, dots and underscores.'),
+  bad_height: () => t('A height from 50 to 272 cm.'),
+  bad_box: () => t('Names can have up to 64 characters.'),
   bad_sex: () => t('Pick one of the choices.'),
   bad_birth_date: () => t('That isn’t a date of birth from 1900 to today.'),
 };
@@ -151,8 +156,6 @@ function aboutSection(p) {
     state.hidden = !text;
   };
   showState(p);
-  const instagram = field('instagram', t('Instagram handle'), { autocapitalize: 'none', spellcheck: 'false', maxlength: '31', placeholder: '@' },
-    h('span', { class: 'muted set-hint' }, t('Shown on share cards.')));
   // Sex and date of birth pick the reference values of vitamins and
   // minerals (Calories → Nutrients); the date also brings a birthday greeting.
   const sexRow = h('label', { class: 'set-field' });
@@ -163,6 +166,10 @@ function aboutSection(p) {
   form.append(sexRow);
   const birth = field('birth_date', t('Date of birth'), { type: 'date', min: '1900-01-01', max: new Date().toISOString().slice(0, 10) },
     h('span', { class: 'muted set-hint' }, t('Some reference values change with age; and on your birthday the dashboard says so.')));
+  const height = field('height_cm', t('Height (cm)'), { type: 'number', inputmode: 'numeric', min: '50', max: '272', step: '1', value: p.height_cm || '' },
+    h('span', { class: 'muted set-hint' }, t('So the coach can put your weight in context.')));
+  const box = field('box', t('Box or gym'), { autocomplete: 'off', maxlength: '64' },
+    h('span', { class: 'muted set-hint' }, t('Shown on the pictures of benchmark workouts.')));
   const msg = message();
   const save = h('button', { class: 'pill-btn pf-save', type: 'submit' }, t('Save'));
   form.append(msg, save);
@@ -172,10 +179,13 @@ function aboutSection(p) {
     save.disabled = true;
     msg.hidden = true;
     try {
-      const res = await api('profile', 'PUT', { first_name: first.value, surname: surname.value, email: email.value, instagram: instagram.value, sex: sex.value, birth_date: birth.value });
+      const cm = height.value.trim() === '' ? 0 : Number(height.value);
+      if (!Number.isInteger(cm)) return say(msg, PROFILE_ERRORS.bad_height(), true);
+      const res = await api('profile', 'PUT', { first_name: first.value, surname: surname.value, email: email.value, height_cm: cm, box: box.value, sex: sex.value, birth_date: birth.value });
       if (res.ok) {
         const q = await res.json();
-        instagram.value = q.instagram;
+        box.value = q.box;
+        height.value = q.height_cm || '';
         email.value = q.email;
         showState(q);
         form.dispatchEvent(new Event('saved', { bubbles: true }));
@@ -273,6 +283,97 @@ function tokenShown(token) {
   copy.onclick = () => navigator.clipboard?.writeText(token).then(() => { copy.textContent = t('Copied'); });
   box.append(copy);
   return box;
+}
+
+/* ---------- notifications ---------- */
+
+// pushReady is the service worker, when this browser can get
+// notifications at all (iOS only from the home screen).
+async function pushReady() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return null;
+  return navigator.serviceWorker.getRegistration().catch(() => null);
+}
+
+// The key as PushManager wants it: bytes, not base64url.
+const keyBytes = (b64) => Uint8Array.from(atob(b64.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+// pushSection turns notifications on this device on or off, lists the
+// devices that get them, and sends a test (push.go).
+function pushSection(info, again) {
+  const sec = section(t('Notifications'), t('Security alerts on your devices, as with e-mail.'));
+  const msg = message();
+  const here = info.devices.find((d) => d.this);
+  const row = h('div', { class: 'sec-row' });
+  const toggle = h('button', { class: 'pill-btn', type: 'button', hidden: '' });
+  const test = h('button', { class: 'pill-btn', type: 'button' }, t('Send a test'));
+  test.hidden = !info.devices.length;
+  row.append(toggle, test);
+  sec.append(row, msg);
+  const fail = (text) => say(msg, text || t('That didn’t work. Try again.'), true);
+  (async () => {
+    const reg = info.on && info.key ? await pushReady() : null;
+    if (!reg) {
+      say(msg, info.on ? t('This browser can’t get notifications. On an iPhone, add the page to the home screen first.') : t('Not in the demo.'));
+      return;
+    }
+    const sub = await reg.pushManager.getSubscription().catch(() => null);
+    // On here when this session has it and the browser still does.
+    const on = !!(here && sub);
+    toggle.textContent = on ? t('Turn off on this device') : t('Turn on for this device');
+    toggle.hidden = false;
+    if (Notification.permission === 'denied' && !on) say(msg, t('Notifications are blocked for this site in the browser’s settings.'));
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      try {
+        if (on) {
+          await sub.unsubscribe().catch(() => {});
+          if (here) await api('push/' + here.id, 'DELETE');
+          return again();
+        }
+        if ((await Notification.requestPermission()) !== 'granted') return fail(t('Notifications weren’t allowed.'));
+        // A subscription made with another key (an old server) can't be used.
+        if (sub) await sub.unsubscribe().catch(() => {});
+        const fresh = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(info.key) });
+        const res = await api('push', 'POST', fresh.toJSON());
+        if (res.ok) return again();
+        await fresh.unsubscribe().catch(() => {});
+        const why = await reason(res);
+        fail({ too_many: t('Notifications are on for 10 devices already: turn one off first.'), bad_subscription: t('This browser’s push service isn’t supported.') }[why]
+          || t('The server refused it ({reason}).', { reason: why || res.status }));
+      } catch (err) {
+        // The browser or its push service said no: say what it said.
+        console.error('push subscribe', err);
+        fail(t('The browser refused it: {reason}', { reason: err?.message || err?.name || String(err) }));
+      } finally {
+        toggle.disabled = false;
+      }
+    };
+  })();
+  test.onclick = async () => {
+    test.disabled = true;
+    const res = await api('push/test', 'POST').catch(() => null);
+    test.disabled = false;
+    if (!res?.ok) return fail(res?.status === 429 ? t('Enough notifications for this hour.') : undefined);
+    const { sent } = await res.json();
+    say(msg, sent ? tn(sent, 'Sent to {n} device.', 'Sent to {n} devices.') : t('No device took it. Turn notifications on again there.'), !sent);
+    if (sent < info.devices.length) again();
+  };
+  for (const d of info.devices) {
+    const item = h('div', { class: 'day-item sec-item' });
+    const name = h('span', { class: 'name' });
+    name.append(h('span', { class: 'txt' }, deviceName(d.user_agent)));
+    const off = h('button', { class: 'pill-btn', type: 'button' }, d.this ? t('This device') : t('Turn off'));
+    off.disabled = d.this; // the button above, which also tells the browser
+    off.onclick = async () => {
+      off.disabled = true;
+      const res = await api('push/' + d.id, 'DELETE').catch(() => null);
+      if (res?.ok) return again();
+      off.disabled = false;
+    };
+    item.append(name, h('span', { class: 'amt' }, t('since {date}', { date: dfDate.format(new Date(d.created_at)) })), off);
+    sec.append(item);
+  }
+  return sec;
 }
 
 /* ---------- sessions ---------- */

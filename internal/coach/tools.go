@@ -41,6 +41,32 @@ type Data struct {
 	Wods     func(context.Context) ([]wods.Workout, []wods.Result, error)
 	Checkins func(ctx context.Context, from, to string) ([]checkins.Checkin, error)
 	Phases   func(context.Context) ([]phases.Phase, error)
+
+	// Person is what the owner said about themselves in the profile; the
+	// data is theirs.
+	Person Person
+}
+
+// Person is the owner's sex ("male", "female", ""), date of birth
+// ("YYYY-MM-DD", "") and height in cm (0: not given).
+type Person struct {
+	Sex       string
+	BirthDate string
+	HeightCM  int
+}
+
+// age is the age in whole years on today ("YYYY-MM-DD"), 0 when unknown.
+func age(born, today string) int {
+	b, err := time.Parse(time.DateOnly, born)
+	t, err2 := time.Parse(time.DateOnly, today)
+	if err != nil || err2 != nil || t.Before(b) {
+		return 0
+	}
+	years := t.Year() - b.Year()
+	if t.Month() < b.Month() || t.Month() == b.Month() && t.Day() < b.Day() {
+		years--
+	}
+	return years
 }
 
 func (d *Data) can(scope string) bool { return slices.Contains(d.Views, scope) }
@@ -231,7 +257,7 @@ func init() {
 	tools = []*Tool{
 		{
 			Name: "overview",
-			Description: "Start here. What data exists and for which days, today's date and time zone, the goals " +
+			Description: "Start here. What data exists and for which days, today's date and time zone, the person (sex, age, height, as far as given), the goals " +
 				"(kcal, macros, weight, steps, water, sleep), the nutrient reference values and which other tools this " +
 				"account may use. Takes no arguments.",
 			Schema: schema(`{"type": "object", "properties": {}, "additionalProperties": false}`),
@@ -385,6 +411,23 @@ func overview(_ context.Context, d *Data, args json.RawMessage) (any, error) {
 	}
 	if len(goals) > 0 {
 		out["goals"] = goals
+	}
+	// Who the data is about: what the profile says, for judging the
+	// numbers (a weight, a calorie intake) against the person.
+	if d.can(auth.ViewHealth) {
+		person := map[string]any{}
+		if d.Person.Sex != "" {
+			person["sex"] = d.Person.Sex
+		}
+		if a := age(d.Person.BirthDate, d.Today); a > 0 {
+			person["age"] = a
+		}
+		if d.Person.HeightCM > 0 {
+			person["height_cm"] = d.Person.HeightCM
+		}
+		if len(person) > 0 {
+			out["person"] = person
+		}
 	}
 	if d.can(auth.ViewNutrition) {
 		units := map[string]string{}

@@ -25,7 +25,13 @@ func (a *app) wodsList(w http.ResponseWriter, req *http.Request, p *principal) {
 		a.failed(w, "wods", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"workouts": ws, "results": rs})
+	// The box the owner trains at goes on the workouts' pictures.
+	prof, err := a.store.OwnerProfile(req.Context())
+	if err != nil {
+		a.failed(w, "wods", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workouts": ws, "results": rs, "box": prof.Box})
 }
 
 // wodError answers the store's errors that people can fix; it reports

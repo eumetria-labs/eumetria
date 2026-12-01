@@ -29,4 +29,5 @@ There are pictures of a meal, a recipe, a day, a workout, a night's sleep, the w
 
 - A workout with a route can show it (**Show route**).
 - **Include note** makes a second picture: the workout's name, date and numbers, then the whole note (text only) in the largest size that fits. **Both · Workout · Note**, or a tap on a picture, picks what Share, Save and Copy use.
+- A benchmark workout's picture names your box at the bottom, if you entered one under **Profile → Account**.
 - On a phone, **Share** opens the phone's share sheet (WhatsApp, Instagram, Signal, …).

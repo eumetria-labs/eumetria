@@ -52,7 +52,7 @@ const SECTIONS = [
   { side: 'settings', group: () => t('Security'), key: 'sign-in', label: () => t('Sign-in'), icon: 'lock', color: '#5e6ad2',
     desc: () => t('Your password, passkeys and security keys, authenticator app and recovery codes.'), draw: renderSignIn },
   { side: 'settings', group: () => t('Security'), key: 'devices', label: () => t('Devices & API tokens'), icon: 'key', color: '#8a63d2',
-    desc: () => t('Where you are signed in, and tokens for scripts.'), draw: renderDevices },
+    desc: () => t('Where you are signed in, notifications, and tokens for scripts.'), draw: renderDevices },
   ...[['users', () => t('Users'), 'users', '#2a78d6', () => t('Who has an account, and with which role.')],
     ['roles', () => t('Roles'), 'shield', '#1d8f6b', () => t('What each role may see and do.')],
     ['sessions', () => t('Sessions'), 'monitor', '#6b7280', () => t('Everyone’s signed-in devices.')],

@@ -788,6 +788,7 @@ function updateTab(body, data) {
     { key: 'update_auto', label: t('Install updates by themselves'), type: 'checkbox', hint: t('With a backup first. Needs the updater container.') },
     { key: 'update_time', label: t('Time of day'), hint: t('In the site’s time zone.'), type: 'time', showIf: 'update_auto' },
     { key: 'update_mail', label: t('E-mail me when an update is out'), type: 'checkbox', hint: u.mail_on ? t('Once per version, to your confirmed address.') : t('Set up e-mail first.') },
+    { key: 'update_push', label: t('Notify my devices when an update is out'), type: 'checkbox', hint: t('Once per version, on the devices with notifications on (Settings → Devices & API tokens).') },
   ]));
 
   const s = u.system;

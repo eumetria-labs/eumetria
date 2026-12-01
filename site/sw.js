@@ -21,7 +21,7 @@
 // are kept, never a 401 or the sign-in; the page clears the data when the
 // user signs out, gets a 401 or another user signs in (account.js).
 
-const CACHE = 'stats-v79';
+const CACHE = 'stats-v80';
 const DATA = 'stats-data-v1';
 const FLAGS = 'eumetria-flags';
 // Photos shared to the installed app (manifest share_target), waiting for
@@ -130,3 +130,51 @@ async function prune(keep) {
     if (PRUNABLE.test(url.pathname) && !keep.has(url.origin + url.pathname)) await cache.delete(req);
   }
 }
+
+// Notifications (Web Push, push.go): the server sends a title, a text, the
+// part of the page to open and a tag, encrypted for this browser alone.
+// They show even when no page is open; a tap opens the page there.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try {
+    m = e.data?.json() || {};
+  } catch {
+    m = { body: e.data?.text() || '' };
+  }
+  e.waitUntil(self.registration.showNotification(m.title || 'Eumetria', {
+    body: m.body || '',
+    tag: m.tag || undefined,
+    renotify: !!m.tag,
+    icon: new URL('icons/icon-192.png', self.registration.scope).href,
+    data: { url: typeof m.url === 'string' && m.url.startsWith('#') ? m.url : '' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  // Only a part of this page, never another address.
+  const target = new URL('./' + (e.notification.data?.url || ''), self.registration.scope).href;
+  e.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const page = pages.find((c) => c.url.startsWith(self.registration.scope));
+    if (!page) return self.clients.openWindow(target);
+    await page.focus();
+    if (e.notification.data?.url) return page.navigate(target).catch(() => {});
+  })());
+});
+
+// A browser that renews its subscription by itself: the new one replaces
+// the old on the server (it needs this session, so it works only while
+// signed in; otherwise the profile asks again).
+self.addEventListener('pushsubscriptionchange', (e) => {
+  const key = e.oldSubscription?.options?.applicationServerKey;
+  if (!key) return;
+  e.waitUntil((async () => {
+    const sub = e.newSubscription || await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    await fetch(new URL('api/push', self.registration.scope), {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(sub.toJSON()),
+    });
+  })().catch(() => {}));
+});

@@ -31,6 +31,7 @@ import (
 	"eumetria/internal/mail"
 	"eumetria/internal/notes"
 	"eumetria/internal/phases"
+	"eumetria/internal/push"
 	"eumetria/internal/sessions"
 	"eumetria/internal/stats"
 	"eumetria/internal/wods"
@@ -88,7 +89,11 @@ import (
 //	DELETE /api/security/totp                  removes it                           session, recent sign-in
 //	POST   /api/security/recovery              ten new recovery codes               session, recent sign-in
 //	GET    /api/profile       this user's profile (profile.go)                     session
-//	PUT    /api/profile       {first_name, surname, email, instagram}              session
+//	PUT    /api/profile       {first_name, surname, email, height_cm, box, sex, birth_date}  session
+//	GET    /api/push          the site's push key and this user's devices (push.go) session
+//	POST   /api/push          {endpoint, keys}: notifications on this device      session
+//	DELETE /api/push/{id}     notifications off on one device                       session
+//	POST   /api/push/test     a test notification                                   session
 //	POST   /api/profile/avatar  {image}: a new picture                             session
 //	DELETE /api/profile/avatar  removes it                                         session
 //	PUT    /api/profile/layout  {order, hidden}: the dashboard's cards              session
@@ -240,6 +245,9 @@ type app struct {
 	demo bool
 	// The update check (update.go).
 	updates *updates
+	// Notifications on devices (push.go), and how many each user got per hour.
+	push      *push.Store
+	pushLimit *auth.Limiter
 }
 
 func newHandler(r *runner, pages fs.FS, data *published, photoDir, noteImages, avatars string, store *auth.Store) http.Handler {
@@ -254,6 +262,8 @@ func newHandler(r *runner, pages fs.FS, data *published, photoDir, noteImages, a
 		phases:        &phases.Store{DB: store.DB, Now: store.Now},
 		checkins:      &checkins.Store{DB: store.DB, Now: store.Now},
 		chats:         &coach.Store{DB: store.DB, Now: store.Now},
+		push:          &push.Store{DB: store.DB, Box: store.Box, Now: store.Now},
+		pushLimit:     auth.NewLimiter(0, time.Hour, 0, 0),
 		data:          data,
 		photoDir:      photoDir,
 		noteImages:    noteImages,
@@ -351,6 +361,10 @@ func (a *app) routes() []route {
 		{"POST", "/api/profile/avatar", ownSession, a.avatarPost},
 		{"DELETE", "/api/profile/avatar", ownSession, a.avatarDelete},
 		{"PUT", "/api/profile/layout", ownSession, a.layoutSave},
+		{"GET", "/api/push", ownSession, a.pushInfo},
+		{"POST", "/api/push", ownSession, a.pushAdd},
+		{"DELETE", "/api/push/{id}", ownSession, a.pushDelete},
+		{"POST", "/api/push/test", ownSession, a.pushTest},
 		{"GET", "/api/tokens", ownSession, a.tokens},
 		{"POST", "/api/tokens", ownSession, a.tokenCreate},
 		{"DELETE", "/api/tokens/{id}", ownSession, a.tokenDelete},

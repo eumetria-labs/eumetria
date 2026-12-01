@@ -485,7 +485,8 @@ export async function renderCard(card, { format = 'post', theme = 'light' } = {}
   const m = await mark();
   if (m) out.append(svg('image', { href: m, x: X, y: footY - 18, width: 18, height: 18 }));
   out.append(label(X + (m ? 25 : 0), footY - 4.5, 'Eumetria', 'c-brand'));
-  if (card.source) out.append(label(X + CW, footY - 4.5, card.source, 'c-note', { 'text-anchor': 'end', 'font-size': 11 }));
+  // A long source is cut so it stays clear of the name.
+  if (card.source) out.append(label(X + CW, footY - 4.5, fitText(card.source, 11, 400, CW - 120), 'c-note', { 'text-anchor': 'end', 'font-size': 11 }));
   return toPng(out, W, H);
 }
 

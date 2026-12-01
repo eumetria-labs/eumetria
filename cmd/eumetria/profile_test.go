@@ -26,9 +26,9 @@ func TestProfile(t *testing.T) {
 		t.Fatalf("empty profile = %d %s", res.StatusCode, body)
 	}
 
-	res, body = e.do(t, anna, "PUT", "/api/profile", `{"first_name":" Anna ","surname":"Müller","email":"anna@example.org","instagram":"@anna.m_1"}`, sameSite)
+	res, body = e.do(t, anna, "PUT", "/api/profile", `{"first_name":" Anna ","surname":"Müller","email":"anna@example.org","height_cm":172,"box":"  CrossFit   Spree "}`, sameSite)
 	json.Unmarshal([]byte(body), &got)
-	if res.StatusCode != 200 || got.FirstName != "Anna" || got.Surname != "Müller" || got.Instagram != "anna.m_1" {
+	if res.StatusCode != 200 || got.FirstName != "Anna" || got.Surname != "Müller" || got.HeightCM != 172 || got.Box != "CrossFit Spree" {
 		t.Fatalf("saved = %d %s", res.StatusCode, body)
 	}
 	// The greeting on the dashboard uses the first name from /api/me.
@@ -42,9 +42,13 @@ func TestProfile(t *testing.T) {
 	for field, c := range map[string]string{
 		`{"email":"nope"}`:                                 "bad_email",
 		`{"email":"Anna <anna@example.org>"}`:              "bad_email",
-		`{"instagram":"has space"}`:                        "bad_instagram",
-		`{"instagram":"https://instagram.com/x"}`:          "bad_instagram",
-		`{"instagram":"` + strings.Repeat("a", 31) + `"}`:  "bad_instagram",
+		`{"height_cm":49}`:                                 "bad_height",
+		`{"height_cm":273}`:                                "bad_height",
+		`{"height_cm":-1}`:                                 "bad_height",
+		`{"height_cm":"tall"}`:                             "bad_request",
+		`{"box":"` + strings.Repeat("a", 65) + `"}`:        "bad_box",
+		`{"box":"a\u0007b"}`:                               "bad_box",
+		`{"instagram":"anna"}`:                             "bad_request",
 		`{"first_name":"` + strings.Repeat("a", 65) + `"}`: "bad_person_name",
 		`{"surname":"a\u0000b"}`:                           "bad_person_name",
 		`{"role":"admin"}`:                                 "bad_request",

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,7 +21,11 @@ type Profile struct {
 	FirstName string `json:"first_name"`
 	Surname   string `json:"surname"`
 	Email     string `json:"email"`
-	Instagram string `json:"instagram"`
+	// HeightCM is the height in cm, 0 when not given: the coach's context.
+	HeightCM int `json:"height_cm"`
+	// Box is the gym where one trains, as written: on the pictures of
+	// benchmark workouts.
+	Box string `json:"box"`
 	// Sex ("male", "female" or "") and the date of birth ("YYYY-MM-DD" or
 	// ""): the nutrients' reference values, and the birthday greeting.
 	Sex       string `json:"sex"`
@@ -105,22 +108,21 @@ func splitDays(s string) []int {
 var (
 	ErrBadPersonName = errors.New("names: up to 64 characters")
 	ErrBadEmail      = errors.New("not an e-mail address")
-	ErrBadInstagram  = errors.New("Instagram handles: up to 30 letters, digits, . and _")
+	ErrBadHeight     = errors.New("height: 50 to 272 cm")
+	ErrBadBox        = errors.New("box: up to 64 characters")
 	ErrBadSex        = errors.New("sex: male, female or none")
 	ErrBadBirthDate  = errors.New("date of birth: a day from 1900 to today")
 )
-
-var instagramHandle = regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`)
 
 func validPersonName(s string) bool {
 	return utf8.RuneCountInString(s) <= 64 && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
-// Clean returns p trimmed, without the @ of a handle, or why it is refused.
+// Clean returns p trimmed, or why it is refused.
 func (p Profile) Clean() (Profile, error) {
 	p.FirstName, p.Surname = strings.TrimSpace(p.FirstName), strings.TrimSpace(p.Surname)
 	p.Email = strings.TrimSpace(p.Email)
-	p.Instagram = strings.TrimPrefix(strings.TrimSpace(p.Instagram), "@")
+	p.Box = strings.Join(strings.Fields(p.Box), " ")
 	if !validPersonName(p.FirstName) || !validPersonName(p.Surname) {
 		return p, ErrBadPersonName
 	}
@@ -131,8 +133,11 @@ func (p Profile) Clean() (Profile, error) {
 			return p, ErrBadEmail
 		}
 	}
-	if p.Instagram != "" && !instagramHandle.MatchString(p.Instagram) {
-		return p, ErrBadInstagram
+	if p.HeightCM != 0 && (p.HeightCM < 50 || p.HeightCM > 272) {
+		return p, ErrBadHeight
+	}
+	if !validPersonName(p.Box) {
+		return p, ErrBadBox
 	}
 	if p.Sex != "" && p.Sex != "male" && p.Sex != "female" {
 		return p, ErrBadSex
@@ -160,8 +165,8 @@ func (s *Store) Profile(ctx context.Context, u *User) (Profile, string, error) {
 	var p Profile
 	var avatar int64
 	var free string
-	err := s.DB.QueryRowContext(ctx, "SELECT first_name, surname, email, instagram, sex, birth_date, sleep_goal, free_days, holidays, avatar FROM profiles WHERE user_id = ?", u.ID).
-		Scan(&p.FirstName, &p.Surname, &p.Email, &p.Instagram, &p.Sex, &p.BirthDate, &p.Sleep.Goal, &free, &p.Sleep.Holidays, &avatar)
+	err := s.DB.QueryRowContext(ctx, "SELECT first_name, surname, email, height_cm, box, sex, birth_date, sleep_goal, free_days, holidays, avatar FROM profiles WHERE user_id = ?", u.ID).
+		Scan(&p.FirstName, &p.Surname, &p.Email, &p.HeightCM, &p.Box, &p.Sex, &p.BirthDate, &p.Sleep.Goal, &free, &p.Sleep.Holidays, &avatar)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Profile{}, "", nil
 	}
@@ -173,9 +178,9 @@ func (s *Store) Profile(ctx context.Context, u *User) (Profile, string, error) {
 // stay: the address changes only through SetEmail or a confirmation
 // (email.go). p comes from Clean.
 func (s *Store) SaveProfile(ctx context.Context, u *User, p Profile) error {
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO profiles (user_id, first_name, surname, instagram, sex, birth_date) VALUES (?, ?, ?, ?, ?, ?)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO profiles (user_id, first_name, surname, height_cm, box, sex, birth_date) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET first_name = excluded.first_name, surname = excluded.surname,
-		instagram = excluded.instagram, sex = excluded.sex, birth_date = excluded.birth_date`, u.ID, p.FirstName, p.Surname, p.Instagram, p.Sex, p.BirthDate)
+		height_cm = excluded.height_cm, box = excluded.box, sex = excluded.sex, birth_date = excluded.birth_date`, u.ID, p.FirstName, p.Surname, p.HeightCM, p.Box, p.Sex, p.BirthDate)
 	return err
 }
 
@@ -198,13 +203,14 @@ func (s *Store) OwnerID(ctx context.Context) (int64, error) {
 }
 
 // OwnerProfile is the profile of the site's owner, the oldest admin account
-// that isn't disabled: whose data the weekly review is about. Empty when
+// that isn't disabled: whose data the weekly review is about. Only what is
+// about their data: sex, date of birth, height, box and sleep. Empty when
 // there is none.
 func (s *Store) OwnerProfile(ctx context.Context) (Profile, error) {
 	var p Profile
 	var free string
-	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(p.sex, ''), coalesce(p.birth_date, ''), coalesce(p.sleep_goal, 0), coalesce(p.free_days, ''), coalesce(p.holidays, '') FROM users u
-		LEFT JOIN profiles p ON p.user_id = u.id WHERE u.role_id = 1 AND u.disabled = 0 ORDER BY u.id LIMIT 1`).Scan(&p.Sex, &p.BirthDate, &p.Sleep.Goal, &free, &p.Sleep.Holidays)
+	err := s.DB.QueryRowContext(ctx, `SELECT coalesce(p.sex, ''), coalesce(p.birth_date, ''), coalesce(p.height_cm, 0), coalesce(p.box, ''), coalesce(p.sleep_goal, 0), coalesce(p.free_days, ''), coalesce(p.holidays, '') FROM users u
+		LEFT JOIN profiles p ON p.user_id = u.id WHERE u.role_id = 1 AND u.disabled = 0 ORDER BY u.id LIMIT 1`).Scan(&p.Sex, &p.BirthDate, &p.HeightCM, &p.Box, &p.Sleep.Goal, &free, &p.Sleep.Holidays)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Profile{}, nil
 	}

@@ -276,7 +276,12 @@ func (a *app) mcpData(ctx context.Context, p *principal) (*coach.Data, error) {
 	if err != nil {
 		loc = time.Local
 	}
+	prof, err := a.store.OwnerProfile(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return &coach.Data{
+		Person:   coach.Person{Sex: prof.Sex, BirthDate: prof.BirthDate, HeightCM: prof.HeightCM},
 		Out:      *out,
 		Views:    views,
 		Today:    a.store.Now().In(loc).Format(time.DateOnly),

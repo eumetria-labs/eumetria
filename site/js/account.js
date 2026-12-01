@@ -606,6 +606,11 @@ export async function signOut(everywhere) {
     $('#updated').textContent = t('Signing out failed. Try again.');
     return;
   }
+  // The server dropped this session's notifications; the browser lets go too.
+  try {
+    const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+    await sub?.unsubscribe();
+  } catch { /* nothing to let go of */ }
   await forgetData();
   location.reload();
 }

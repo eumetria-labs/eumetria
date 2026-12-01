@@ -31,7 +31,7 @@ Your avatar opens a short menu: **Profile**, **Settings**, the style (light, dar
 
 Profile and Settings open one page with a switch between the two: a sidebar of sections on a wide screen, a list to tap through on a phone.
 
-**Profile → Account** holds a picture (shown in the menu and next to your notes), your name, e-mail and Instagram handle, and your sex and date of birth (for the nutrients' reference values, and a greeting on your birthday). All of it is optional, and only the picture is visible to others.
+**Profile → Account** holds a picture (shown in the menu and next to your notes), your name and e-mail, your sex and date of birth (for the nutrients' reference values, and a greeting on your birthday), your height (for the coach) and your box or gym (on the pictures of benchmark workouts). All of it is optional, and only the picture is visible to others; the owner's box is on the workout pictures anyone who sees benchmark workouts can make.
 
 ![Profile → Account](../../../assets/screens/profile-account.png)
 

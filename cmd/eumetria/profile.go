@@ -61,8 +61,11 @@ func (a *app) profileSave(w http.ResponseWriter, req *http.Request, p *principal
 	case errors.Is(err, auth.ErrBadEmail):
 		writeError(w, http.StatusBadRequest, "bad_email")
 		return
-	case errors.Is(err, auth.ErrBadInstagram):
-		writeError(w, http.StatusBadRequest, "bad_instagram")
+	case errors.Is(err, auth.ErrBadHeight):
+		writeError(w, http.StatusBadRequest, "bad_height")
+		return
+	case errors.Is(err, auth.ErrBadBox):
+		writeError(w, http.StatusBadRequest, "bad_box")
 		return
 	case errors.Is(err, auth.ErrBadSex):
 		writeError(w, http.StatusBadRequest, "bad_sex")

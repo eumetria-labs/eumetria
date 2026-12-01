@@ -115,11 +115,12 @@ var defs = []def{
 	{key: "backup_folder", fallback: "Eumetria backups", valid: text(100, false)},
 	{key: "backup_drive_keep_days", fallback: "30", valid: number(1, 3650)},
 	// Updates (PLAN 15): the channel, automatic installs at a time, and a
-	// mail when a new version is out.
+	// mail or a notification when a new version is out.
 	{key: "update_channel", fallback: "stable", valid: oneOf("stable", "edge")},
 	{key: "update_auto", fallback: "true", valid: boolean},
 	{key: "update_time", fallback: "04:00", valid: clock},
 	{key: "update_mail", fallback: "false", valid: boolean},
+	{key: "update_push", fallback: "false", valid: boolean},
 	// E-mail (optional): security alerts and links (internal/mail).
 	{key: "smtp_host", env: "SMTP_HOST", valid: host},
 	{key: "smtp_port", env: "SMTP_PORT", fallback: "587", valid: number(1, 65535)},
@@ -502,6 +503,7 @@ type Values struct {
 	UpdateAuto    bool
 	UpdateTime    string // "HH:MM" in the site's time zone
 	UpdateMail    bool
+	UpdatePush    bool // a notification on the admins' devices (internal/push)
 
 	SMTP SMTP
 }
@@ -576,6 +578,7 @@ func resolve(get func(key string) string) Values {
 	v.Backups = onOff("backups")
 	v.UpdateAuto = onOff("update_auto")
 	v.UpdateMail, _ = strconv.ParseBool(get("update_mail"))
+	v.UpdatePush, _ = strconv.ParseBool(get("update_push"))
 	if v.UpdateChannel != "edge" {
 		v.UpdateChannel = "stable"
 	}

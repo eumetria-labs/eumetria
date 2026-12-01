@@ -18,7 +18,7 @@ Admins see a dot on **Settings → Update** and an **Update available** chip on 
 
 ![Settings → Update](../../../assets/screens/settings-update.png)
 
-Installing asks for your second factor again, as other changes to the server do. **E-mail me when an update is out** sends one mail per new version to your confirmed address (it needs [e-mail](/eumetria/security/sign-in/#e-mail) set up).
+Installing asks for your second factor again, as other changes to the server do. **E-mail me when an update is out** sends one mail per new version to your confirmed address (it needs [e-mail](/eumetria/security/sign-in/#e-mail) set up); **Notify my devices when an update is out** sends a [notification](/eumetria/security/sign-in/#notifications) to the devices where you turned them on.
 
 Checking asks GitHub's public API, without an account and without anything about you. If GitHub can't be reached, the section says "Couldn't check" and tries again the next day.
 

@@ -350,7 +350,8 @@ func (a *app) notify(ctx context.Context, u *auth.User, kind, detail, ip string,
 	if err := a.store.AddNotice(ctx, u, kind, detail, ip, session); err != nil {
 		log.Printf("notice: %v", err)
 	}
-	// And by mail, which whoever has the session can't dismiss (phase 6).
+	// And by mail and on the user's devices, which whoever has the session
+	// can't dismiss (phase 6).
 	a.alert(ctx, u, kind, detail, ip)
 }
 

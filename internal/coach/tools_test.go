@@ -138,3 +138,25 @@ func TestLiftsBestAndClip(t *testing.T) {
 		t.Errorf("unknown lift = %v", m)
 	}
 }
+
+func TestOverviewPerson(t *testing.T) {
+	d := &Data{Views: allViews(), Today: "2026-06-14", Person: Person{Sex: "male", BirthDate: "1990-06-15", HeightCM: 181}}
+	p, _ := call(t, d, "overview", `{}`)["person"].(map[string]any)
+	// One day before the birthday: still 35.
+	if p["sex"] != "male" || p["age"] != 35.0 || p["height_cm"] != 181.0 {
+		t.Errorf("person = %v", p)
+	}
+	d.Today = "2026-06-15"
+	if p, _ := call(t, d, "overview", `{}`)["person"].(map[string]any); p["age"] != 36.0 {
+		t.Errorf("on the birthday: %v", p)
+	}
+	// Only for whoever sees the health data; nothing when nothing is given.
+	d.Views = []string{auth.ViewActivity}
+	if _, ok := call(t, d, "overview", `{}`)["person"]; ok {
+		t.Error("the person without view.health")
+	}
+	d.Views, d.Person = allViews(), Person{}
+	if _, ok := call(t, d, "overview", `{}`)["person"]; ok {
+		t.Error("an empty person")
+	}
+}

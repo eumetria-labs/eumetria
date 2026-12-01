@@ -423,6 +423,9 @@ func Phases(today time.Time) []phases.Phase {
 	}
 }
 
+// Box is the demo person's box, on the pictures of benchmark workouts.
+const Box = "Harbour Lane CrossFit"
+
 // Wods are sample benchmark workouts with results over the last year: the
 // famous ones and one of the box's own, with a new best in Fran two days ago.
 func Wods(today time.Time) ([]wods.Workout, []wods.Result) {

@@ -14,10 +14,13 @@ The section of a release becomes its notes on GitHub; see
 ### Added
 
 - Benchmark workouts: **Weighted vest** on a result, in kg or lb. Results in a vest have their own best next to the one without (Murph with a vest, Murph without), shown both in the workout's window and as two lines in its chart; the list keeps one row per workout. Among results in a vest a heavier vest wins, then the score. The weekly review, the coach and the export know the vest.
+- **Notifications** on your devices (Web Push): the security alerts that go by mail, also as a notification on your phone or computer, with or without e-mail. Turn them on per browser under **Settings → Devices & API tokens**, with a test button; they end with the session that turned them on. Admins can also get one per new version (**Settings → Update**).
+- Profile → Account: **Height**, which the coach gets with your sex and age, and **Box or gym**, shown at the bottom of a benchmark workout's picture.
 - Insights → Streaks: for food logged and each goal, the days in a row it was met, the longest streak so far, and when it was last missed — for alcohol, the last drink, how many days ago and its grams. Below them, the last training (with the days trained in the last 4 weeks) and the last weigh-in. Over everything synced, not just the range.
 
 ### Changed
 
+- The Instagram handle is gone from the profile: nothing used it. A handle already saved is deleted with the update.
 - How a benchmark workout is scored now reads "For time", "AMRAP", "Max reps" and "Max weight", with a line under the choice on what each is for. The stored values are the same.
 - The weekly review and the coach name check-in answers by the words you picked ("energy low", "Muskelkater leicht"), not as a number from 1 to 5. Reviews already written keep their wording until rewritten.
 
