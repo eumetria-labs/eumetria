@@ -13,6 +13,8 @@ On a phone, a tab bar at the bottom shows one part at a time; see [On your phone
 
 At the top: the greeting and when the data was last synced, the **range** (7, 30 or 90 days, a year, everything, or your own dates), **sync** with **Full refresh** in its menu, the **coach**, **+ Log** and **search** (Ctrl+K).
 
+The **Today card** steps back through the days with **‹** and **›**, or to any day with the calendar button: it then shows that day as it showed it then — calories, macros against that day's goals, steps, scores, check-in, phase and the records of that week. **Today** brings it back.
+
 Card tabs remember the one you picked. Every chart's legend switches its lines on and off with a tap (one always stays on), remembered per chart on this device. Each tile explains itself behind an ⓘ.
 
 ## + Log

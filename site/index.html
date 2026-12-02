@@ -169,11 +169,22 @@
         <div class="today-body">
           <header class="today-head">
             <div>
-              <h2 id="today-title">Today</h2>
+              <div class="today-title-row">
+                <h2 id="today-title" aria-live="polite">Today</h2>
+                <button class="pill-btn today-back" id="today-back" type="button" hidden>Today</button>
+              </div>
               <p class="muted" id="today-sub"></p>
               <button class="today-status" id="today-status" type="button" hidden></button>
             </div>
-            <button class="pill-btn" id="today-open" type="button">Day details <span aria-hidden="true">›</span></button>
+            <div class="today-actions">
+              <div class="today-nav" role="group" aria-label="Day">
+                <button class="icon-btn" id="today-prev" type="button" aria-label="Previous day" title="Previous day">‹</button>
+                <button class="icon-btn today-cal" id="today-cal" type="button" aria-label="Pick a day" title="Pick a day"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                <input class="today-date" id="today-date" type="date" tabindex="-1" aria-hidden="true">
+                <button class="icon-btn" id="today-next" type="button" aria-label="Next day" title="Next day">›</button>
+              </div>
+              <button class="pill-btn" id="today-open" type="button">Day details <span aria-hidden="true">›</span></button>
+            </div>
           </header>
           <div class="today-macros" id="today-macros"></div>
           <div class="today-scores" id="today-scores" hidden></div>

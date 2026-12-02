@@ -1,5 +1,6 @@
 // The Today card (the last synced day's ring, macros and meals) and the KPI
-// tiles with averages over the selected range.
+// tiles with averages over the selected range. The card steps back through
+// the synced days too, and then shows the picked day as it showed it then.
 
 import { MACROS, MEALS, MEAL_ICONS, MEAL_TABS, addDays, avgOf, compact, dfDay, dfShort, fmt, fmtDistance, fmtDuration, iso, logged, mealThumb, mean, parse, signed } from './format.js';
 import { $, h, emoji, meter, countUp, thumbImg } from './dom.js';
@@ -18,9 +19,63 @@ import { renderCheckin } from './checkin.js';
 import { updateChip } from './updates.js';
 import { openPrefs } from './prefs.js';
 
+// The day the Today card shows when stepped back; null for the last synced
+// day, which the card follows as syncs bring new days in.
+let viewDate = null;
+
+// shownDay is the day on the card: the picked one, or the last synced day.
+// A picked day the data doesn't have (any more) falls back to the last.
+function shownDay() {
+  const days = state.data.days;
+  if (viewDate && viewDate < days.at(-1).date && state.byDate.has(viewDate)) return state.byDate.get(viewDate);
+  viewDate = null;
+  return days.at(-1);
+}
+
+// showDay puts date on the card (null: back to the last synced day), or for
+// a day without data the synced day closest before it.
+function showDay(date) {
+  const days = state.data.days;
+  if (date && !state.byDate.has(date)) date = days.findLast((d) => d.date <= date)?.date || days[0].date;
+  viewDate = date && date < days.at(-1).date ? date : null;
+  expanded = false;
+  renderToday();
+}
+
+// The card's controls: earlier and later day, a calendar, and back to today.
+function renderNav(day) {
+  const days = state.data.days;
+  const i = days.indexOf(day);
+  const prev = $('#today-prev'), next = $('#today-next'), back = $('#today-back');
+  const cal = $('#today-cal'), input = $('#today-date');
+  prev.disabled = i <= 0;
+  next.disabled = i >= days.length - 1;
+  prev.onclick = () => showDay(days[i - 1].date);
+  next.onclick = () => showDay(days[i + 1].date);
+  back.hidden = !viewDate;
+  back.onclick = () => {
+    showDay(null);
+    prev.focus();
+  };
+  input.min = days[0].date;
+  input.max = days.at(-1).date;
+  input.value = day.date;
+  input.onchange = () => input.value && showDay(input.value);
+  cal.onclick = () => {
+    input.value = day.date;
+    try {
+      input.showPicker();
+    } catch {
+      input.focus();
+      input.click();
+    }
+  };
+}
+
 export function renderToday() {
   const { data } = state;
-  const day = data.days.at(-1);
+  const day = shownDay();
+  renderNav(day);
   // Without nutrition and steps there is nothing of the day to show here.
   const food = can('view.nutrition'), steps = can('view.activity');
   $('#today').hidden = !food && !steps;
@@ -28,7 +83,7 @@ export function renderToday() {
   $('#today-ring').hidden = $('#today-meals').hidden = !food;
   const g = data.goals || {};
   const isYesterday = iso(addDays(parse(state.today), -1)) === day.date;
-  $('#today-title').textContent = day.date === state.today ? t('Today') : isYesterday ? t('Yesterday') : dfShort.format(parse(day.date));
+  $('#today-title').textContent = day.date === state.today ? t('Today') : isYesterday ? t('Yesterday') : when(day.date);
   const sub = [dfDay.format(parse(day.date))];
   if (day.activity_energy) sub.push(t('{kcal} kcal burned', { kcal: fmt(day.activity_energy) }));
   if (day.weight != null) sub.push(t('weighed {kg} kg', { kg: fmt(day.weight, 1) }));
@@ -70,8 +125,8 @@ export function renderToday() {
     return chip;
   }));
   renderTodayScores(day);
-  renderPhaseStatus();
-  renderCheckin();
+  renderPhaseStatus(day.date);
+  renderCheckin(day.date);
   $('#today-open').onclick = () => openDay(day.date);
   renderHighlights();
 }
@@ -137,7 +192,7 @@ function monthsSince(date, today) {
 }
 onBestsChange(() => {
   if (!state.data) return;
-  renderTodayScores(state.data.days.at(-1)); // "Go for a PB" needs a noted result
+  renderTodayScores(shownDay()); // "Go for a PB" needs a noted result
   renderHighlights();
 });
 
@@ -163,19 +218,23 @@ let expanded = false;
 
 // The Today card's chips: an update for the admin, the year in review
 // (December and January), new personal bests, then the records of the last
-// 7 days, which open their day.
+// 7 days, which open their day. Stepped back to an earlier day, only the
+// records as they stood that day: the rest is about now.
 export function renderHighlights() {
   const { data, byDate } = state;
-  const items = highlights(data.days, byDate, data.goals || {}, state.today);
-  const chips = bestChips();
-  const year = offeredYear(state.today);
+  const date = shownDay().date;
+  const past = !!viewDate;
+  const days = past ? data.days.filter((d) => d.date <= date) : data.days;
+  const items = highlights(days, byDate, data.goals || {}, past ? date : state.today);
+  const chips = past ? [] : bestChips();
+  const year = !past && offeredYear(state.today);
   if (year && data.days.some((d) => d.date.startsWith(year))) {
     const b = h('button', { class: 'highlight yr-chip', type: 'button', role: 'listitem' });
     b.append(emoji('🎉'), h('span', { class: 'hl-text' }, t('Your {year} in review', { year })), h('b', {}, '›'));
     b.onclick = () => openYear(year, b);
     chips.unshift(b);
   }
-  const upd = updateChip((b) => openPrefs('settings', 'update', { returnFocus: b }));
+  const upd = !past && updateChip((b) => openPrefs('settings', 'update', { returnFocus: b }));
   if (upd) chips.unshift(upd);
   chips.push(...items.map((x) => {
     const [icon, text, value] = x.kind === 'best'

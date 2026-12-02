@@ -68,11 +68,13 @@ const notedDates = () => new Set([...state.lifts.map((e) => e.date), ...state.wo
 // days ("Open 26.1 in 24 days"), as one line under the Today card's title:
 // they hold for weeks, so they're status, not highlights. It opens
 // Profile → Phases & Events.
-export function renderPhaseStatus() {
+// date is the day the Today card shows (today unless stepped back); the
+// status reads as it did then.
+export function renderPhaseStatus(date = state.today) {
   const host = $('#today-status');
-  const today = state.today;
+  const today = date;
   const parts = [];
-  const running = today && phaseOn(state.phases, today, today);
+  const running = today && phaseOn(state.phases, today, state.today);
   if (running) parts.push(`${KINDS[running.kind].icon} ${phaseName(running)} · ${t('day {n}', { n: fmt(daysBetween(running.start, today) + 1) })}`);
   const next = today && state.phases.find((p) => isEvent(p) && p.start >= today && daysBetween(today, p.start) <= 90);
   if (next) {

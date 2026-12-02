@@ -727,3 +727,59 @@ func TestASyncRoleNeedsASecondFactor(t *testing.T) {
 		t.Errorf("audit log for a sync role = %d, want 403", res.StatusCode)
 	}
 }
+
+func TestNightlyDue(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	r := newRunner(config{}, time.Hour, newPublished(stats.Options{}))
+	if r.settings, err = settings.New(d, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.settings.Save(ctx, map[string]string{"timezone": "Europe/Berlin"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+	at := func(day, hhmm string) time.Time {
+		v, _ := time.ParseInLocation("2006-01-02 15:04", day+" "+hhmm, berlin)
+		return v
+	}
+	due := func(now, up time.Time) bool {
+		r.cfg.fixedNow = now
+		return r.nightlyDue(ctx, up)
+	}
+	up := at("2026-12-01", "12:00")
+	if due(at("2026-12-02", "00:59"), up) {
+		t.Error("due before 01:00")
+	}
+	if !due(at("2026-12-02", "01:00"), up) {
+		t.Error("not due at 01:00 (default on, 01:00)")
+	}
+	// Started after the time of day: wait for the next night.
+	if due(at("2026-12-02", "04:05"), at("2026-12-02", "04:00")) {
+		t.Error("due right after a restart past 01:00")
+	}
+	// Once a full refresh ran tonight, not again.
+	r.lastAll = at("2026-12-02", "01:01")
+	if due(at("2026-12-02", "01:30"), up) {
+		t.Error("due again after tonight's refresh")
+	}
+	if !due(at("2026-12-03", "01:00"), up) {
+		t.Error("not due the next night")
+	}
+	if err := r.settings.Save(ctx, map[string]string{"nightly_refresh": "false"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if due(at("2026-12-03", "01:00"), up) {
+		t.Error("due although turned off")
+	}
+	if err := r.settings.Save(ctx, map[string]string{"nightly_refresh": "true", "nightly_refresh_time": "02:30"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if due(at("2026-12-03", "02:29"), up) || !due(at("2026-12-03", "02:30"), up) {
+		t.Error("the time of day isn't followed")
+	}
+}

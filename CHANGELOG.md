@@ -13,6 +13,8 @@ The section of a release becomes its notes on GitHub; see
 
 ### Added
 
+- The **Today card** steps back through the days (‹ ›, or a calendar to pick one) and shows the picked day as it was: calories, macros against that day's goals, steps, scores, check-in, phase and the records of that week. **Today** brings it back.
+- A **full refresh every night**, at 01:00 by default, so edits to older days in Yazio come in by themselves. On, off and the time under **Settings → Sync**.
 - Benchmark workouts: **Weighted vest** on a result, in kg or lb. Results in a vest have their own best next to the one without (Murph with a vest, Murph without), shown both in the workout's window and as two lines in its chart; the list keeps one row per workout. Among results in a vest a heavier vest wins, then the score. The weekly review, the coach and the export know the vest.
 - **Notifications** on your devices (Web Push): the security alerts that go by mail, also as a notification on your phone or computer, with or without e-mail. Turn them on per browser under **Settings → Devices & API tokens**, with a test button; they end with the session that turned them on. Admins can also get one per new version (**Settings → Update**).
 - Profile → Account: **Height**, which the coach gets with your sex and age, and **Box or gym**, shown at the bottom of a benchmark workout's picture.

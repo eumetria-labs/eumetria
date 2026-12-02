@@ -70,6 +70,9 @@ var defs = []def{
 	{key: "sync_interval", env: "SYNC_INTERVAL", fallback: "30m", valid: interval},
 	{key: "refresh_days", env: "YAZIO_REFRESH_DAYS", fallback: "3", valid: number(1, 60)},
 	{key: "since", env: "YAZIO_SINCE", valid: day},
+	// A full refresh every night, so edits to older diary days come in.
+	{key: "nightly_refresh", fallback: "true", valid: boolean},
+	{key: "nightly_refresh_time", fallback: "01:00", valid: clock},
 	{key: "yazio_email", env: "YAZIO_EMAIL", valid: email},
 	{key: "yazio_password", env: "YAZIO_PASSWORD", secret: true},
 	{key: "yazio_client_id", env: "YAZIO_CLIENT_ID", valid: text(256, true)},
@@ -457,21 +460,25 @@ type Values struct {
 	Title, Language string
 	// PublicURL is the site's address (https://host[:port], no slash at the
 	// end), or "" to take it from each request's Host.
-	PublicURL         string
-	Zone              *time.Location
-	ZoneName          string
-	Interval          time.Duration
-	RefreshDays       int
-	Since             string
-	YazioEmail        string
-	YazioPassword     string
-	YazioClientID     string
-	YazioClientSecret string
-	GoogleClientID    string
-	GoogleSecret      string
-	Review            bool
-	AnthropicKey      string
-	Model, Effort     string
+	PublicURL   string
+	Zone        *time.Location
+	ZoneName    string
+	Interval    time.Duration
+	RefreshDays int
+	Since       string
+	// NightlyRefresh fetches every day again at NightlyRefreshTime ("HH:MM"
+	// in the site's time zone).
+	NightlyRefresh     bool
+	NightlyRefreshTime string
+	YazioEmail         string
+	YazioPassword      string
+	YazioClientID      string
+	YazioClientSecret  string
+	GoogleClientID     string
+	GoogleSecret       string
+	Review             bool
+	AnthropicKey       string
+	Model, Effort      string
 	// The coach: Coach is "off", "api" or "claude"; with CoachOwn its own
 	// model and effort, else Model and Effort (CoachAI).
 	Coach, CoachModel, CoachEffort string
@@ -547,7 +554,8 @@ func resolve(get func(key string) string) Values {
 		BackupTime: get("backup_time"), BackupPassphrase: get("backup_passphrase"), BackupPassphraseAt: get("backup_passphrase_at"),
 		BackupFolder:  get("backup_folder"),
 		UpdateChannel: get("update_channel"), UpdateTime: get("update_time"),
-		PublicURL: strings.TrimRight(get("public_url"), "/"),
+		NightlyRefreshTime: get("nightly_refresh_time"),
+		PublicURL:          strings.TrimRight(get("public_url"), "/"),
 	}
 	v.Zone, v.ZoneName = envZone()
 	if name := get("timezone"); name != "" {
@@ -576,6 +584,7 @@ func resolve(get func(key string) string) Values {
 	v.ClaudeFallbackAPI, v.CoachOwn, v.ReviewOwn = onOff("claude_fallback_api"), onOff("coach_own"), onOff("review_own")
 	v.WhiteboardOwn = onOff("whiteboard_own")
 	v.Backups = onOff("backups")
+	v.NightlyRefresh = onOff("nightly_refresh")
 	v.UpdateAuto = onOff("update_auto")
 	v.UpdateMail, _ = strconv.ParseBool(get("update_mail"))
 	v.UpdatePush, _ = strconv.ParseBool(get("update_push"))

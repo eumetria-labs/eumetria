@@ -160,6 +160,7 @@ func serve(ctx context.Context, cfg config, o serveOptions) error {
 
 	go r.schedule(ctx)
 	go r.backupLoop(ctx)
+	go r.nightlyLoop(ctx)
 
 	errc := make(chan error, 1)
 	go func() {
@@ -203,6 +204,7 @@ type runner struct {
 	jobTotal    int
 	jobError    string
 	lastAttempt time.Time
+	lastAll     time.Time // when the last full refresh started
 	lastSuccess time.Time
 	lastError   string
 	wg          sync.WaitGroup
@@ -287,6 +289,9 @@ func (r *runner) start(ctx context.Context, refreshAll bool) bool {
 	}
 	r.running, r.runningAll = true, refreshAll
 	r.lastAttempt = time.Now()
+	if refreshAll {
+		r.lastAll = r.lastAttempt
+	}
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
@@ -311,6 +316,44 @@ func (r *runner) start(ctx context.Context, refreshAll bool) bool {
 		}
 	}()
 	return true
+}
+
+// nightlyLoop starts the night's full refresh when it is due (Settings →
+// Sync): every day in the window fetched again, so an edit to an older diary
+// day comes in without anyone pressing Full refresh. It looks every minute,
+// so a sync still running at that time only delays it. A server that starts
+// after the time of day waits for the next night, else every restart (an
+// update at 04:00, say) would fetch the whole window again.
+func (r *runner) nightlyLoop(ctx context.Context) {
+	up := time.Now()
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if r.nightlyDue(ctx, up) && r.start(ctx, true) {
+			log.Printf("nightly full refresh started")
+		}
+	}
+}
+
+// nightlyDue reports whether the night's full refresh should start now, for
+// a server up since up.
+func (r *runner) nightlyDue(ctx context.Context, up time.Time) bool {
+	cfg := r.current(ctx)
+	if !cfg.values.NightlyRefresh {
+		return false
+	}
+	r.mu.Lock()
+	last := r.lastAll
+	r.mu.Unlock()
+	if last.Before(up) {
+		last = up
+	}
+	return backup.Due(cfg.now(), cfg.values.NightlyRefreshTime, last)
 }
 
 // startRewrite has every review written again in the background, and reports

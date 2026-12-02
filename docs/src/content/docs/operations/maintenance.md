@@ -9,7 +9,7 @@ All commands run on the server in `/srv/eumetria`.
 |---|---|
 | Logs | `docker compose logs -f --tail 100` |
 | Sync now | the sync button, or `curl -X POST -H "Authorization: Bearer <token>" https://eumetria.example.com/api/sync` with a `sync` token |
-| Fetch the whole history again (after editing old days in Yazio) | the sync button's menu → **Full refresh**, or the same `curl` with `/api/sync?all=1` |
+| Fetch the whole history again (after editing old days in Yazio) | happens every night at 01:00 (**Settings → Sync**); at once: the sync button's menu → **Full refresh**, or the same `curl` with `/api/sync?all=1` |
 | Sync state | `curl -H "Authorization: Bearer <token>" https://eumetria.example.com/api/status` |
 | Change a setting | account menu → **Settings**; it applies once saved |
 | Update | **Settings → Update** (installs stable updates at 04:00 by itself); by hand: `docker compose pull && docker compose up -d` |

@@ -246,6 +246,8 @@ function syncTab(body, data) {
     { key: 'sync_interval', label: t('Time between syncs'), hint: t('At least 5 minutes, e.g. 30m or 2h.') },
     { key: 'refresh_days', label: t('Days to fetch again'), hint: t('Each sync fetches this many recent days again.'), type: 'number' },
     { key: 'since', label: t('First day'), hint: t('Empty: a year back.'), type: 'date' },
+    { key: 'nightly_refresh', label: t('Full refresh every night'), hint: t('Fetches every day again, so changes to older entries come in.'), type: 'checkbox' },
+    { key: 'nightly_refresh_time', label: t('Time of day'), hint: t('In the site’s time zone.'), type: 'time', showIf: 'nightly_refresh' },
     { key: 'openfoodfacts', label: t('Look up foods on Open Food Facts'), hint: t('Only barcodes are sent.'), type: 'checkbox' },
   ]));
   const state = section(t('Status'));

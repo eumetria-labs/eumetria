@@ -26,7 +26,7 @@ The password is stored encrypted with `SETTINGS_KEY`. Without that variable, the
 
 - It runs on a timer (every 30 minutes by default, **Settings → Sync**) and when someone with the `sync` permission presses the button.
 - Each sync fetches the last 3 days again, since they may still change, plus any days missing.
-- Days you edit further back in the app reach the page only with **Full refresh**, in the sync button's menu.
+- Days you edit further back in the app come in with the **full refresh every night** (01:00 by default; on, off and the time under **Settings → Sync**), or at once with **Full refresh** in the sync button's menu.
 - If no sync succeeds for three intervals in a row, `/healthz` turns unhealthy; point an uptime monitor at it (see [Maintenance](/eumetria/operations/maintenance/)).
 
 ## Nutrients

@@ -133,15 +133,16 @@ function checkinNodes(date) {
 // yesterday too (the form switches between them).
 const yesterdayOpen = () => new Date().getHours() < 12;
 
-// renderCheckin draws the Today card's check-in line: what was noted
-// today, or (to those who may) a button to check in.
-export function renderCheckin() {
+// renderCheckin draws the Today card's check-in line: what was noted on
+// date (today unless the card was stepped back), or (to those who may) a
+// button to check in today. An earlier day without one shows nothing: the
+// day window checks in after the fact.
+export function renderCheckin(date = state.today) {
   const host = $('#today-checkin');
   if (!host) return;
-  const date = state.today;
   const may = mayCheckin();
   const line = date && state.checkins ? checkinLine(date) : '';
-  host.hidden = !line && !may;
+  host.hidden = !line && !(may && date === state.today);
   if (host.hidden) return;
   const b = h('button', { class: 'checkin-line' + (line ? '' : ' ask'), type: 'button' });
   if (line) {
@@ -149,7 +150,7 @@ export function renderCheckin() {
     text.append(...checkinNodes(date));
     b.append(h('span', { class: 'ci-icon', 'aria-hidden': 'true' }, '☀️'), text);
     b.title = line;
-    b.setAttribute('aria-label', t('Today’s check-in: {line}', { line }) + (may ? '. ' + t('Change') : ''));
+    b.setAttribute('aria-label', (date === state.today ? t('Today’s check-in: {line}', { line }) : t('Check-in: {line}', { line })) + (may ? '. ' + t('Change') : ''));
   } else {
     b.append(h('span', { class: 'ci-icon', 'aria-hidden': 'true' }, '☀️'), h('span', { class: 'ci-text' }, t('How do you feel today?')), h('span', { class: 'ci-go' }, t('Check in') + ' ›'));
   }

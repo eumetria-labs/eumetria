@@ -272,6 +272,17 @@ main.dim { opacity: .6; }
 .today-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
 .today-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .today-head h2 { font-size: 20px; }
+/* Stepping through the days: the card shows the picked day as it was. */
+.today-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.today-back { padding: 4px 11px; font-size: 12.5px; }
+.today-back[hidden] { display: none; }
+.today-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.today-nav { position: relative; display: flex; gap: 6px; }
+.today-nav .icon-btn { font-size: 20px; line-height: 1; width: 30px; height: 30px; }
+.today-nav .icon-btn:disabled { opacity: .35; cursor: default; }
+/* The native date picker opens from the calendar button; the input itself
+   stays out of sight under it. */
+.today-date { position: absolute; left: 36px; bottom: 0; width: 30px; height: 30px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 .pill-btn {
   font: inherit; font-size: 13px; font-weight: 550; white-space: nowrap;
   background: var(--surface-2); color: var(--ink); border: 0; border-radius: 999px;
