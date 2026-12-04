@@ -9,12 +9,12 @@
 // ticked), a benchmark result and the note. view.health reads them,
 // edit.lifts writes them.
 
-import { actLabel, dfShort, fmt, fmtDuration, parse } from './format.js';
+import { actLabel, fmtDuration } from './format.js';
 import { emoji, h } from './dom.js';
 import { openDialog } from './dialog.js';
 import { api, reason } from './account.js';
 import { can, state } from './state.js';
-import { COMMON_LIFTS, EVERYDAY, bestCandidates, liftKey, sessionVolumes, unclaimedWorkouts, workoutIcon, workoutName } from './health.js';
+import { COMMON_LIFTS, EVERYDAY, bestCandidates, liftBetter, liftKey, sessionVolumes, unclaimedWorkouts, workoutIcon, workoutName } from './health.js';
 import { fmtKg, fmtSet, loadLifts, mayEditLifts, notifyBests, openLift, openLiftForm } from './lifts.js';
 import { fmtResult, openResultForm, openWorkoutForm, renderWods, resultInputs, vestTag } from './wods.js';
 import { mayEditNotes, noteInput, saveNote } from './notes.js';
@@ -82,27 +82,29 @@ export function fmtSets(sets) {
   return runs.map((r) => `${r.n > 1 ? `${r.n}×${r.reps}` : r.reps} @ ${r.kg ? fmtKg(r.kg) : t('BW|bodyweight')}`).join(', ');
 }
 
-const volumeText = (v) => (v.kg ? `${fmt(v.kg)} kg` : tn(v.reps, '{n} rep', '{n} reps'));
-
 /* ---------- in other windows ---------- */
 
-// liftSessions is the lift window's part: the last sessions with the lift,
-// their work sets. Null without any.
-export function liftSessions(key) {
-  const mine = state.sessions.filter((x) => x.sets.some((s) => liftKey(s) === key)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
-  if (!mine.length) return null;
-  const sec = h('section', { class: 'wo-sec' });
-  const hd = h('div', { class: 'wo-sec-head' });
-  hd.append(h('h3', {}, t('Last sessions')), h('span', { class: 'muted' }, t('work sets')));
-  sec.append(hd);
-  for (const x of mine) {
-    const sets = x.sets.filter((s) => liftKey(s) === key && s.type !== 'warmup');
-    const v = sessionVolumes({ sets }).values().next().value;
-    const row = h('div', { class: 'day-item ses-lift-row' });
-    row.append(h('span', { class: 'name' }, dfShort.format(parse(x.date))), h('span', { class: 'amt' }, fmtSets(sets)), h('span', { class: 'val' }, v ? volumeText(v) : ''));
-    sec.append(row);
+// liftTrainings is what the lift window's history shows of the trainings
+// with the lift: each one's work sets of it and its top set (the heaviest,
+// more reps at equal weight), PB or not. Trainings with warm-ups only are
+// left out.
+export function liftTrainings(key) {
+  return state.sessions.flatMap((x) => {
+    const sets = x.sets.filter((s) => liftKey(s) === key && s.type !== 'warmup' && s.reps > 0);
+    if (!sets.length) return [];
+    const top = sets.reduce((a, b) => (liftBetter(b, a) ? b : a));
+    return [{ training: x, date: x.date, sets, top: { lift: top.lift, kg: top.kg, reps: top.reps, date: x.date } }];
+  });
+}
+
+// trainingWorkout is the first Fitbit workout of the training that the page
+// has, with the day it is on, for a link to its window.
+export function trainingWorkout(x) {
+  for (const r of x.workouts || []) {
+    const w = deviceWorkout(x.date, r);
+    if (w) return { day: state.byDate.get(x.date), w, label: actLabel(workoutName(w.type)) };
   }
-  return sec;
+  return null;
 }
 
 // workoutSessions is the workout window's part: the sets of the training

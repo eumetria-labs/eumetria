@@ -28,6 +28,8 @@ The section of a release becomes its notes on GitHub; see
 
 ### Fixed
 
+- Cancelling the file picker of **Add image** no longer closes the window it was opened from: the Training form (and what was typed in it) stays open.
+- A lift's **History** now lists every training with that lift, not only saved results: its top work set with all its sets, and a ✎ that opens the training. Best, PB and the progress chart still count only bests. The separate "Last sessions" list is gone, the history has it.
 - The result forms no longer show an empty "Fitbit workout" checkbox on a day without a workout.
 
 ## [1.0.1] - 2026-11-27

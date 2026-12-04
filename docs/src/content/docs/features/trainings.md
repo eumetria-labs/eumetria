@@ -55,7 +55,7 @@ A training logged without a workout, on a day that now has one no training has (
 ## Where trainings show
 
 - The workout window shows a training's sets, lifts, results and note.
-- The lift window shows the **Last sessions** with that lift, and its strength over time uses the work sets.
+- The lift window's **History** lists every training with that lift, PB or not: its top work set, all its work sets, and a ✎ to open the training. Best, PB and the progress chart count only saved bests; its strength over time uses the work sets.
 - The calendar counts training days; the weekly review gets the week's sessions; the printable report counts work sets and volume; the year in review counts the work sets.
 - `view.health` reads trainings, `edit.lifts` writes them.
 

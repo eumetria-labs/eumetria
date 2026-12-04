@@ -50,7 +50,13 @@ export function openDialog({ cls, labelledBy, label, id, content = [], returnFoc
     e.stopPropagation();
     close();
   });
-  el.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  // Only the dialog's own cancel: a file picker dismissed inside it fires a
+  // cancel event too, and it bubbles up here.
+  el.addEventListener('cancel', (e) => {
+    if (e.target !== el) return;
+    e.preventDefault();
+    close();
+  });
   // The browser can still close it without us (it ignores a repeated cancel
   // preventDefault without user activation); clean up then.
   el.addEventListener('close', () => { if (open) { open = false; onClose?.(); done(); } });

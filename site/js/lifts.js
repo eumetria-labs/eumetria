@@ -16,7 +16,7 @@ import { openDialog } from './dialog.js';
 import { account, api, reason } from './account.js';
 import { state, store } from './state.js';
 import { t, tn } from './i18n.js';
-import { inWorkout, knowTraining, liftSessions } from './sessions.js';
+import { fmtSets, inWorkout, knowTraining, liftTrainings, openTrainingForm, trainingWorkout } from './sessions.js';
 
 const nfKg = new Intl.NumberFormat(NUM_LOCALE, { maximumFractionDigits: 2 });
 const nfX = new Intl.NumberFormat(NUM_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -266,7 +266,7 @@ export function openLift(key, returnFocus) {
     const bw = bodyweight(r.best);
     sub.textContent = [t('Best {value} on {date}', { value: fmtSet(r.best), date: dfLong.format(parse(r.best.date)) }), bw ? t('{x}× bodyweight', { x: nfX.format(bw) }) : ''].filter(Boolean).join(' · ');
     const plates = plateSection(r.best.kg);
-    body.replaceChildren(...[liftStats(r, bw), progressSection(r), repMaxSection(r), strengthSection(r), liftSessions(r.key), percentSection(r, plates.show), plates.sec, historySection(r, draw)].filter(Boolean));
+    body.replaceChildren(...[liftStats(r, bw), progressSection(r), repMaxSection(r), strengthSection(r), percentSection(r, plates.show), plates.sec, historySection(r, draw)].filter(Boolean));
   };
   draw();
 }
@@ -526,15 +526,24 @@ function historySection(r, redraw) {
     hd.append(add);
   }
   sec.append(hd);
-  for (const { e, pb, before } of liftMarks(r.entries).reverse()) {
+  // Every training with the lift, a best or not, among the results. A
+  // training a result was saved from shows on that result's line.
+  const trainings = liftTrainings(r.key);
+  const byTraining = new Map(trainings.map((x) => [x.training.id, x]));
+  const rows = [
+    ...liftMarks(r.entries).map((m) => ({ ...m, date: m.e.date, from: m.e.session_id != null ? byTraining.get(m.e.session_id) : null })),
+    ...trainings.filter((x) => !r.entries.some((e) => e.session_id === x.training.id)).map((x) => ({ e: x.top, date: x.date, from: x, only: true })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || (b.e.id ?? Number.MAX_SAFE_INTEGER) - (a.e.id ?? Number.MAX_SAFE_INTEGER));
+  for (const { e, pb, before, from, only } of rows) {
     const row = h('div', { class: 'day-item lift-entry' });
     const name = h('span', { class: 'name' });
     name.append(h('span', { class: 'txt' }, dfLong.format(parse(e.date))));
     if (pb) name.append(h('span', { class: 'lift-new pb' }, 'PB'));
-    const session = liftWorkout(e);
+    const session = only ? trainingWorkout(from.training) : liftWorkout(e);
     const ready = readinessOn(e.date);
     const bw = bodyweight(e);
-    const note = [pb ? liftGain(e, before) : '', bw ? t('{x}× BW', { x: nfX.format(bw) }) : '', ready != null ? t('Readiness {value}', { value: ready }) : '', e.note].filter(Boolean).join(' · ');
+    const sets = from ? t('Sets: {sets}', { sets: fmtSets(from.sets) }) : '';
+    const note = [pb ? liftGain(e, before) : '', sets, bw ? t('{x}× BW', { x: nfX.format(bw) }) : '', ready != null ? t('Readiness {value}', { value: ready }) : '', only ? from.training.title : e.note].filter(Boolean).join(' · ');
     // On a line of its own: the training it was lifted in (a link to its
     // workout), then the rest.
     const amt = h('span', { class: 'amt lift-hist-note' });
@@ -548,8 +557,8 @@ function historySection(r, redraw) {
     row.classList.add('lift-hist');
     row.append(name, h('span', { class: 'val' }, fmtSet(e)));
     if (mayEditLifts()) {
-      const edit = h('button', { class: 'icon-btn lift-edit', type: 'button', 'aria-label': t('Change the result of {date}', { date: dfLong.format(parse(e.date)) }), title: t('Edit') }, '✎');
-      edit.onclick = () => openLiftForm({ entry: e, returnFocus: edit, after: redraw });
+      const edit = h('button', { class: 'icon-btn lift-edit', type: 'button', 'aria-label': only ? t('Change the training of {date}', { date: dfLong.format(parse(e.date)) }) : t('Change the result of {date}', { date: dfLong.format(parse(e.date)) }), title: t('Edit') }, '✎');
+      edit.onclick = () => (only ? openTrainingForm({ training: from.training, returnFocus: edit, after: redraw }) : openLiftForm({ entry: e, returnFocus: edit, after: redraw }));
       row.append(edit);
     }
     if (amt.textContent) row.append(amt);
