@@ -17,6 +17,6 @@
   "private": true,
   "description": "The Eumetria documentation (Starlight)",
   "devDependencies": {
-    "starlight-links-validator": "^0.27.0"
+    "starlight-links-validator": "^0.27.1"
   }
 }
