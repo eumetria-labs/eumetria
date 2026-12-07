@@ -71,10 +71,18 @@ const GOAL_LABELS = {
   sleep: () => t('Sleep goal'), alcohol_free: () => t('Days without alcohol'),
 };
 
+// goalCtx is what goalHits and goalStreaks judge by. Days tagged "alcohol"
+// in their check-in by hand count as days with alcohol, even when no food
+// logged lists any.
+function goalCtx() {
+  const alcoholKnown = state.data.days.some((d) => d.nut?.alcohol);
+  const alcoholTagged = new Set([...(state.checkins || [])].filter(([, c]) => c.tags?.includes('alcohol')).map(([date]) => date));
+  return { goals: state.data.goals, sleepGoal: state.data.sleep_goal, phases: state.phases, today: state.today, alcoholKnown, alcoholTagged };
+}
+
 function renderGoals(s) {
   const host = $('#insights-goals');
-  const alcoholKnown = state.data.days.some((d) => d.nut?.alcohol);
-  const hits = goalHits(s.complete, { goals: state.data.goals, sleepGoal: state.data.sleep_goal, phases: state.phases, today: state.today, alcoholKnown });
+  const hits = goalHits(s.complete, goalCtx());
   if (!hits.length) return host.replaceChildren(h('p', { class: 'empty-tab' }, t('No goals to count in this range.')));
   const list = h('div', { class: 'hbars goal-hits' });
   for (const x of hits) {
@@ -123,8 +131,7 @@ function dayLink(d) {
 // over everything synced, not the range.
 function renderStreaks() {
   const host = $('#insights-streaks');
-  const alcoholKnown = state.data.days.some((d) => d.nut?.alcohol);
-  const rows = goalStreaks(state.data.days, { goals: state.data.goals, sleepGoal: state.data.sleep_goal, phases: state.phases, today: state.today, alcoholKnown });
+  const rows = goalStreaks(state.data.days, goalCtx());
   if (!rows.length) return host.replaceChildren(h('p', { class: 'empty-tab' }, t('No goals to count in this range.')));
   const list = h('div', { class: 'streaks' });
   for (const x of rows) {
@@ -139,7 +146,8 @@ function renderStreaks() {
       part(t('Longest: {days}', { days: tn(x.best.n, '{n} day', '{n} days') }), ' ', range);
     } else if (x.n > 1) part(t('Your longest yet'));
     if (x.miss) {
-      if (x.key === 'alcohol_free') part(t('Last alcohol:'), ' ', dayLink(x.miss), `, ${ago(x.miss)} (${fmt(x.grams)}\u00a0g)`);
+      // A day only tagged "alcohol" has no grams to show.
+      if (x.key === 'alcohol_free') part(t('Last alcohol:'), ' ', dayLink(x.miss), `, ${ago(x.miss)}`, x.grams > 0 ? ` (${fmt(x.grams)}\u00a0g)` : '');
       else if (x.key === 'logged') part(t('Last day not logged:'), ' ', dayLink(x.miss), `, ${ago(x.miss)}`);
       else part(t('Last missed:'), ' ', dayLink(x.miss), `, ${ago(x.miss)}`);
     }
@@ -177,10 +185,13 @@ function lastTimeRows() {
   return [h('h3', { class: 'mini-title' }, t('Last time')), list];
 }
 
-// A training added, changed or removed moves the last training.
-document.addEventListener('trainings-change', () => {
-  if (state.data?.days.length && !$('#insights-card').hidden) renderStreaks();
-});
+// A training added, changed or removed moves the last training; a day
+// tagged "alcohol" or untagged moves the alcohol streak.
+for (const ev of ['trainings-change', 'checkins-change']) {
+  document.addEventListener(ev, () => {
+    if (state.data?.days.length && !$('#insights-card').hidden) renderStreaks();
+  });
+}
 
 /* ---------- explore ---------- */
 

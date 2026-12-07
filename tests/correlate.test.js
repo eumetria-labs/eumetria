@@ -102,6 +102,15 @@ test('goalStreaks: the streak now, the longest, and the last miss', () => {
   days[6] = day('2026-11-08', 50, 12);
   const a = goalStreaks(days, { today: '2026-11-08', alcoholKnown: true }).find((x) => x.key === 'alcohol_free');
   assert.deepEqual([a.n, a.miss, a.grams, a.best.n], [0, '2026-11-08', 12, 3]);
+  days[6] = day('2026-11-08', 50);
+  // A day tagged "alcohol" by hand had some, though no food lists it; even
+  // a day without food logged.
+  const tagged = (dates, extra = {}) => goalStreaks(days, { today: '2026-11-08', alcoholTagged: new Set(dates), ...extra }).find((x) => x.key === 'alcohol_free');
+  assert.deepEqual(Object.values((({ n, miss, grams }) => ({ n, miss, grams }))(tagged(['2026-11-06'], { alcoholKnown: true }))), [1, '2026-11-06', 0]);
+  assert.deepEqual([tagged(['2026-11-05']).n, tagged(['2026-11-05']).miss], [2, '2026-11-05']);
+  // A tag alone is enough to show the streak; tagged today ends it now.
+  assert.deepEqual([tagged(['2026-11-08']).n, tagged(['2026-11-08']).miss], [0, '2026-11-08']);
+  assert.equal(goalHits(days, { alcoholTagged: new Set(['2026-11-02']) }).find((x) => x.key === 'alcohol_free').hit, 5);
   // Without a steps goal or alcohol logged: left out.
   assert.deepEqual(goalStreaks(days, {}).map((x) => x.key), ['logged', 'protein', 'energy']);
   assert.deepEqual(goalStreaks([], {}), []);

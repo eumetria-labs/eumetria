@@ -172,15 +172,23 @@ function goalJudges(ctx) {
   ];
   if (g.steps) out.push(['steps', (d) => (d.steps > 0 ? d.steps >= g.steps : null)]);
   if (ctx.sleepGoal) out.push(['sleep', (d) => (d.sleep?.asleep > 0 ? d.sleep.asleep >= ctx.sleepGoal : null)]);
-  // Only once alcohol was ever logged: else every day is "without".
-  if (ctx.alcoholKnown) out.push(['alcohol_free', (d) => (d.energy > 0 ? !(d.nut?.alcohol?.[0] > 0) : null)]);
+  // Only once alcohol was ever logged or tagged: else every day is
+  // "without". A day tagged "alcohol" in its check-in (ctx.alcoholTagged,
+  // a Set of dates) had some, even when no food logged lists it.
+  if (ctx.alcoholKnown || ctx.alcoholTagged?.size) {
+    out.push(['alcohol_free', (d) => {
+      if (ctx.alcoholTagged?.has(d.date)) return false;
+      return d.energy > 0 ? !(d.nut?.alcohol?.[0] > 0) : null;
+    }]);
+  }
   return out;
 }
 
 // goalHits counts, over the rows, the days each goal was met: [{ key, hit,
 // of, kind? }] for protein, calories (by phase), steps, sleep and days
 // without alcohol; a goal without days to judge is left out. Days without
-// data don't count. ctx: { goals, sleepGoal, phases, today, alcoholKnown }.
+// data don't count. ctx: { goals, sleepGoal, phases, today, alcoholKnown,
+// alcoholTagged }.
 export function goalHits(rows, ctx = {}) {
   const out = [];
   for (const [key, judge] of goalJudges(ctx)) {
@@ -199,9 +207,9 @@ export function goalHits(rows, ctx = {}) {
 // logged and each goal: the streak running now (n days since from, up to
 // yesterday when the last day is today), the longest streak ({ n, from,
 // to }) and the last day it was missed (for alcohol: the last day with
-// alcohol, and its grams). A day without data ends a streak; today is
-// still running and left out, except alcohol logged today, which can't be
-// undone. ctx as for goalHits. [{ key, n, from, best, miss, grams? }]
+// alcohol, and its grams, 0 for a day only tagged). A day without data
+// ends a streak; today is still running and left out, except alcohol
+// logged or tagged today, which can't be undone. ctx as for goalHits. [{ key, n, from, best, miss, grams? }]
 export function goalStreaks(days, ctx = {}) {
   if (!days.length) return [];
   const byDate = new Map(days.map((d) => [d.date, d]));
@@ -214,7 +222,8 @@ export function goalStreaks(days, ctx = {}) {
     for (let t = parse(days[0].date), date = days[0].date; date <= end; t = addDays(t, 1), date = iso(t)) {
       const d = byDate.get(date);
       // A day missing from the history is a day without food logged.
-      const v = d ? judge(d) : key === 'logged' ? false : null;
+      // A tagged day counts for alcohol even then.
+      const v = judge(d || { date });
       if (v != null) known = true;
       if (v === true) {
         if (!n) from = date;
@@ -225,13 +234,13 @@ export function goalStreaks(days, ctx = {}) {
         if (v === false) miss = date;
       }
     }
-    if (key === 'alcohol_free' && last === ctx.today && judge(byDate.get(last)) === false) {
+    if (key === 'alcohol_free' && ctx.today && ctx.today > end && judge(byDate.get(ctx.today) || { date: ctx.today }) === false) {
       n = 0;
-      miss = last;
+      miss = ctx.today;
     }
     if (!known) continue;
     const x = { key, n, from: n ? from : null, best, miss };
-    if (key === 'alcohol_free' && miss) x.grams = byDate.get(miss).nut.alcohol[0];
+    if (key === 'alcohol_free' && miss) x.grams = byDate.get(miss)?.nut?.alcohol?.[0] || 0;
     out.push(x);
   }
   return out;
