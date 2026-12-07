@@ -15,7 +15,7 @@ RUN mkdir -p /out/state
 
 # docker compose itself, the official static binary. Pinned by digest;
 # Dependabot proposes updates (.github/dependabot.yml).
-FROM docker/compose-bin:v5.8.0@sha256:c9f99a4efa43ca83e5acc056da938c38504010c10a2dd804569032be5d3b0dd5 AS compose
+FROM docker/compose-bin:v5.8.1@sha256:37ba7d58d1177e10aa5a1bd0053aab6b8c4e09f20f24f5f27b5684bd430164cb AS compose
 
 # distroless/static as root: the Docker socket belongs to root (or the
 # docker group, whose id differs between hosts). Root here is no more than
