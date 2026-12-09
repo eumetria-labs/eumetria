@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/anthropics/anthropic-sdk-go v1.84.0
 	github.com/go-webauthn/webauthn v0.18.2
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/term v0.48.0
 	modernc.org/sqlite v1.63.0
 	rsc.io/qr v0.2.0
