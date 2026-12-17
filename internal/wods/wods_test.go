@@ -303,3 +303,84 @@ func TestVest(t *testing.T) {
 		t.Fatalf("vest taken off = %+v, %v", r, err)
 	}
 }
+
+// Optional duration on Max reps and AMRAP results: validated, stored,
+// formatted, used to break ties at the same score, and turned into pace.
+func TestDurationAndPace(t *testing.T) {
+	in, err := ResultInput{Value: 340, Duration: 20 * 60, Date: "2026-11-01"}.Clean(Reps, now)
+	if err != nil || in.Duration != 1200 {
+		t.Fatalf("reps with duration = %+v, %v", in, err)
+	}
+	// Duration is dropped on scoring modes that don't use it.
+	if in, err := (ResultInput{Value: 300, Duration: 600, Date: "2026-11-01"}).Clean(Time, now); err != nil || in.Duration != 0 {
+		t.Errorf("time ignores duration = %+v, %v", in, err)
+	}
+	if in, err := (ResultInput{Value: 80, Duration: 600, Date: "2026-11-01"}).Clean(Load, now); err != nil || in.Duration != 0 {
+		t.Errorf("load ignores duration = %+v, %v", in, err)
+	}
+	for _, bad := range []int{-1, MaxSeconds + 1} {
+		if _, err := (ResultInput{Value: 340, Duration: bad, Date: "2026-11-01"}).Clean(Reps, now); !errors.Is(err, ErrInvalid) {
+			t.Errorf("duration %d: err = %v", bad, err)
+		}
+	}
+
+	r15 := Result{Value: 255, Duration: 15 * 60}
+	r20 := Result{Value: 340, Duration: 20 * 60}
+	r18 := Result{Value: 340, Duration: 18*60 + 30}
+	rUntimed := Result{Value: 340}
+	for _, c := range []struct {
+		name    string
+		scoring string
+		a, b    Result
+		want    bool
+	}{
+		{"more reps wins even in longer time", Reps, r20, r15, true},
+		{"same reps: shorter time wins", Reps, r18, r20, true},
+		{"same reps: longer time loses", Reps, r20, r18, false},
+		{"same reps: timed beats untimed", Reps, r20, rUntimed, true},
+		{"same reps: untimed loses to timed", Reps, rUntimed, r20, false},
+		{"same reps and duration: not better", Reps, r20, r20, false},
+		{"rounds: same rounds+reps, shorter time wins", Rounds, Result{Value: 20, Reps: 5, Duration: 1100}, Result{Value: 20, Reps: 5, Duration: 1200}, true},
+		{"rounds: more extra reps still beats shorter time", Rounds, Result{Value: 20, Reps: 6, Duration: 1200}, Result{Value: 20, Reps: 5, Duration: 1100}, true},
+	} {
+		if got := Better(c.scoring, c.a, c.b); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+	if got := r20.Pace(Reps); got != 17 {
+		t.Errorf("pace = %v, want 17", got)
+	}
+	if got := rUntimed.Pace(Reps); got != 0 {
+		t.Errorf("untimed pace = %v", got)
+	}
+	if got := r20.Pace(Rounds); got != 0 {
+		t.Errorf("rounds pace = %v", got)
+	}
+	if got := Format(Reps, r20); got != "340 reps in 20:00" {
+		t.Errorf("format reps = %q", got)
+	}
+	if got := Describe(Reps, Result{Value: 340, Duration: 1200, Vest: 20, VestUnit: Lb}); got != "340 reps in 20:00 with a 20 lb vest" {
+		t.Errorf("describe = %q", got)
+	}
+	if got := Format(Rounds, Result{Value: 20, Reps: 5, Duration: 1200}); got != "20 rounds + 5 reps in 20:00" {
+		t.Errorf("format rounds = %q", got)
+	}
+
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	anna, _ := auth.NewStore(d).CreateUser(ctx, "anna", "a viewer with a long password", auth.RoleViewer)
+	s := &Store{DB: d, Now: func() time.Time { return now }}
+	prep, _ := s.AddWorkout(ctx, WorkoutInput{Name: "Murph Prep", Scoring: Reps}, anna.ID)
+	r, err := s.AddResult(ctx, prep.ID, in, anna.ID)
+	if err != nil || r.Duration != 1200 {
+		t.Fatalf("add = %+v, %v", r, err)
+	}
+	r, err = s.UpdateResult(ctx, r.ID, ResultInput{Value: 340, Duration: 1110, Date: "2026-11-01"}, anna.ID)
+	if err != nil || r.Duration != 1110 {
+		t.Fatalf("update = %+v, %v", r, err)
+	}
+}

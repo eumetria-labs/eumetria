@@ -164,7 +164,7 @@ func TestAddPhases(t *testing.T) {
 
 func TestAddBenchmarks(t *testing.T) {
 	w := Week{From: "2026-10-19", To: "2026-10-25", Days: []Day{{Date: "2026-10-19"}, {Date: "2026-10-20"}}}
-	w.AddBenchmarks([]wods.Workout{{ID: 1, Name: "Fran", Scoring: wods.Time}, {ID: 2, Name: "Cindy", Scoring: wods.Rounds}}, []wods.Result{
+	w.AddBenchmarks([]wods.Workout{{ID: 1, Name: "Fran", Scoring: wods.Time}, {ID: 2, Name: "Cindy", Scoring: wods.Rounds}, {ID: 3, Name: "Murph Prep", Scoring: wods.Reps}}, []wods.Result{
 		{ID: 1, Workout: 1, Value: 300, Date: "2026-10-01"},
 		{ID: 2, Workout: 1, Value: 280, Date: "2026-10-19"},               // faster: a best
 		{ID: 3, Workout: 1, Value: 200, Scaled: true, Date: "2026-10-19"}, // scaled: its own first
@@ -173,6 +173,8 @@ func TestAddBenchmarks(t *testing.T) {
 		{ID: 6, Workout: 9, Value: 1, Date: "2026-10-20"},                               // no such workout
 		{ID: 7, Workout: 1, Value: 400, Vest: 9, VestUnit: wods.Kg, Date: "2026-10-20"}, // in a vest: its own first
 		{ID: 8, Workout: 1, Value: 270, Date: "2026-10-20"},                             // without: beats 4:40, not the vest
+		{ID: 9, Workout: 3, Value: 340, Duration: 20 * 60, Date: "2026-10-10"},
+		{ID: 10, Workout: 3, Value: 340, Duration: 18*60 + 30, Date: "2026-10-20"}, // same reps, faster: a best
 	})
 	want := []Benchmark{
 		{Date: "2026-10-19", Workout: "Fran", Scoring: "time", Result: "4:40", Best: true, Prev: "5:00"},
@@ -180,6 +182,7 @@ func TestAddBenchmarks(t *testing.T) {
 		{Date: "2026-10-20", Workout: "Cindy", Scoring: "rounds", Result: "12 rounds + 3 reps"},
 		{Date: "2026-10-20", Workout: "Fran", Scoring: "time", Result: "6:40 with a 9 kg vest", First: true},
 		{Date: "2026-10-20", Workout: "Fran", Scoring: "time", Result: "4:30", Best: true, Prev: "4:40"},
+		{Date: "2026-10-20", Workout: "Murph Prep", Scoring: "reps", Result: "340 reps in 18:30", Best: true, Prev: "340 reps in 20:00"},
 	}
 	if len(w.Benchmarks) != len(want) {
 		t.Fatalf("benchmarks = %+v", w.Benchmarks)

@@ -354,19 +354,49 @@ export const WOD_PRESETS = [
 // 0 for none; as on the server (wods.go, VestKg).
 export const vestKg = (r) => (r.vest > 0 ? Math.round((r.vest_unit === 'lb' ? r.vest * 0.45359237 : r.vest) * 100) / 100 : 0);
 
+// Whether duration a beats b at the same score: a timed result beats an
+// untimed one, and less time wins.
+const fasterDuration = (a, b) => a > 0 && (!(b > 0) || a < b);
+
+// Reps per minute of a timed Max reps result, or null.
+export const wodPace = (scoring, r) => (scoring === 'reps' && r?.duration > 0 ? r.value / (r.duration / 60) : null);
+
+// Fastest pace (reps/min) across timed Max reps results, breaking ties by
+// heavier vest, then more reps; null without any timed result.
+export function wodPaceBest(scoring, entries) {
+  let best = null;
+  for (const r of entries) {
+    const pace = wodPace(scoring, r);
+    if (pace == null) continue;
+    if (!best || pace > best.pace || (pace === best.pace && (vestKg(r) > vestKg(best.from) || (vestKg(r) === vestKg(best.from) && r.value >= best.from.value)))) {
+      best = { pace, from: r };
+    }
+  }
+  return best;
+}
+
 // Whether result a beats b. Results with and without a vest have bests of
 // their own (wodBoard), so this compares within one of them: a heavier
 // vest wins first, whatever the score, as a heavier lift does. At the same
 // vest: less time, more rounds (then reps), more reps or more weight; a
-// finished time beats every capped result (not done in the time cap), and
-// capped ones count their reps.
+// finished time beats every capped result (not done in the time cap),
+// capped ones count their reps, and for rounds and reps a shorter duration
+// breaks ties at the same score.
 export function betterResult(scoring, a, b) {
   if (vestKg(a) !== vestKg(b)) return vestKg(a) > vestKg(b);
   if (scoring === 'time') {
     if (!!a.capped !== !!b.capped) return !a.capped;
     return a.capped ? a.value > b.value : a.value < b.value;
   }
-  if (scoring === 'rounds') return a.value > b.value || (a.value === b.value && (a.reps || 0) > (b.reps || 0));
+  if (scoring === 'rounds') {
+    if (a.value !== b.value) return a.value > b.value;
+    if ((a.reps || 0) !== (b.reps || 0)) return (a.reps || 0) > (b.reps || 0);
+    return fasterDuration(a.duration, b.duration);
+  }
+  if (scoring === 'reps') {
+    if (a.value !== b.value) return a.value > b.value;
+    return fasterDuration(a.duration, b.duration);
+  }
   return a.value > b.value;
 }
 

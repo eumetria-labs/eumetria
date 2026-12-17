@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trainingDays, trainingSummary, wodBestResults, bestEntries, platesFor, bestDays, bestsReadiness, betterResult, fmtClock, parseClock, wodBestDays, wodBoard, dayActivities, liftBoard, liftBetter, linkSuggestions, liftEstimate, unclaimedWorkouts, unreviewedWorkouts, loadLabel, oneRepMax, percentages, nightBreaks, personalBests, speedLabel, trainingWeek, stageRow, workoutName, zoneOf, zoneRuns, zoneShares, strengthTrend, retestDue, sessionVolumes, sessionWeeks, sessionEntries, bestCandidates, vestKg, wodGroup } from '../site/js/health.js';
+import { trainingDays, trainingSummary, wodBestResults, bestEntries, platesFor, bestDays, bestsReadiness, betterResult, fmtClock, parseClock, wodBestDays, wodBoard, dayActivities, liftBoard, liftBetter, linkSuggestions, liftEstimate, unclaimedWorkouts, unreviewedWorkouts, loadLabel, oneRepMax, percentages, nightBreaks, personalBests, speedLabel, trainingWeek, stageRow, workoutName, zoneOf, zoneRuns, zoneShares, strengthTrend, retestDue, sessionVolumes, sessionWeeks, sessionEntries, bestCandidates, vestKg, wodGroup, wodPace, wodPaceBest } from '../site/js/health.js';
 
 test('zoneOf uses the lower bounds of moderate, vigorous and peak', () => {
   const limits = [109, 133, 163];
@@ -209,6 +209,26 @@ test('benchmark workouts: with and without a vest apart; in a vest, a heavier on
   assert.equal(row.best.id, 2);
   assert.equal(row.recent, true);
   assert.equal(wodGroup({ scaled: true, vest: 9 }), 'scaled|vest');
+});
+
+test('benchmark workouts: optional duration breaks ties and computes pace for Max reps', () => {
+  const prep = { id: 1, name: 'Murph Prep', scoring: 'reps' };
+  const rs = [
+    { id: 1, workout: 1, value: 255, duration: 15 * 60, date: '2026-09-01' }, // 17/min
+    { id: 2, workout: 1, value: 315, duration: 15 * 60, date: '2026-10-01' }, // 21/min, PB
+    { id: 3, workout: 1, value: 340, duration: 20 * 60, date: '2026-10-20' }, // 17/min, PB by reps
+    { id: 4, workout: 1, value: 340, duration: 18 * 60 + 30, date: '2026-11-01' }, // 18.38/min, PB by faster time
+  ];
+  assert.deepEqual(wodBestResults([prep], rs).map((r) => r.id), [2, 3, 4]);
+  assert.ok(betterResult('reps', { value: 340, duration: 1200 }, { value: 340 }));
+  assert.ok(!betterResult('reps', { value: 340 }, { value: 340, duration: 1200 }));
+  assert.ok(betterResult('rounds', { value: 20, reps: 5, duration: 1100 }, { value: 20, reps: 5, duration: 1200 }));
+  assert.equal(wodPace('reps', rs[2]), 17);
+  assert.equal(wodPace('reps', { value: 340 }), null);
+  assert.equal(wodPace('rounds', { value: 20, duration: 1200 }), null);
+  const fastest = wodPaceBest('reps', rs);
+  assert.equal(fastest.from.id, 2);
+  assert.equal(fastest.pace, 21);
 });
 
 test('training days: workouts without walks, noted results and bests', () => {

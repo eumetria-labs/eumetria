@@ -7,7 +7,7 @@
 // window lists it (wodSection); the Training form adds new ones.
 
 import { actLabel, dfLong, dfShort, dfMonthYear, fmt, parse } from './format.js';
-import { WOD_PRESETS, betterResult, vestKg, wodGroup, fmtClock, liftBoard, liftKey, liftMarks, linkableWorkouts, parseClock, wodBestResults, wodBoard, workoutIcon, workoutName } from './health.js';
+import { WOD_PRESETS, betterResult, vestKg, wodGroup, wodPace, wodPaceBest, fmtClock, liftBoard, liftKey, liftMarks, linkableWorkouts, parseClock, wodBestResults, wodBoard, workoutIcon, workoutName } from './health.js';
 import { openWorkout } from './workout.js';
 import { $, emoji, h, nameCell } from './dom.js';
 import { drawProgress, progressChart } from './charts.js';
@@ -15,7 +15,7 @@ import { chart, list, shareTools, textLines, tiles } from './share.js';
 import { openDialog } from './dialog.js';
 import { api, reason } from './account.js';
 import { cappedList, dueKeys, fmtKg, renderBestsSwitch, fmtSet, liftGain, liftSeries, mayEditLifts, notifyBests, openLift, retestBadge, sessionSummary } from './lifts.js';
-import { state } from './state.js';
+import { state, store } from './state.js';
 import { inWorkout, knowTraining } from './sessions.js';
 import { t } from './i18n.js';
 
@@ -30,7 +30,7 @@ const SCORING = {
 const SCORING_HINT = {
   time: () => t('Done as fast as you can, like Fran or Murph: less time is better.'),
   rounds: () => t('As many rounds as possible in a set time, like Cindy: the full rounds, plus the reps of the round you were in.'),
-  reps: () => t('All the reps in a set time: Fight Gone Bad, a Tabata, or an EMOM scored by its reps.'),
+  reps: () => t('All the reps in a set or changing time: Fight Gone Bad, a Tabata, an EMOM, or Murph prep.'),
   load: () => t('The heaviest weight you got, like a 1RM clean in 15 minutes.'),
 };
 
@@ -45,12 +45,22 @@ export function fmtResult(scoring, r, short = false) {
   return !short && r.vest > 0 ? t('{result} in a {vest} vest', { result: s, vest: fmtVest(r) }) : s;
 }
 
+// Pace of a timed Max reps result ("17,0/min").
+export const fmtPace = (v) => t('{n}/min', { n: fmt(v, 1) });
+
 function scoreText(scoring, r, short) {
   if (r.capped) return short ? t('{n} reps (cap)', { n: fmt(r.value) }) : t('capped, {n} reps', { n: fmt(r.value) });
   if (scoring === 'time') return fmtClock(r.value);
-  if (scoring === 'rounds' && short) return `${fmt(r.value)} + ${fmt(r.reps || 0)}`;
-  if (scoring === 'rounds') return r.reps ? t('{rounds} rounds + {reps} reps', { rounds: fmt(r.value), reps: fmt(r.reps) }) : t('{rounds} rounds', { rounds: fmt(r.value) });
-  if (scoring === 'reps') return t('{n} reps', { n: fmt(r.value) });
+  if (scoring === 'rounds') {
+    const base = short
+      ? `${fmt(r.value)} + ${fmt(r.reps || 0)}`
+      : (r.reps ? t('{rounds} rounds + {reps} reps', { rounds: fmt(r.value), reps: fmt(r.reps) }) : t('{rounds} rounds', { rounds: fmt(r.value) }));
+    return r.duration > 0 ? (short ? `${base} · ${fmtClock(r.duration)}` : t('{score} in {time}', { score: base, time: fmtClock(r.duration) })) : base;
+  }
+  if (scoring === 'reps') {
+    const base = t('{n} reps', { n: fmt(r.value) });
+    return r.duration > 0 ? (short ? `${base} · ${fmtClock(r.duration)}` : t('{score} in {time}', { score: base, time: fmtClock(r.duration) })) : base;
+  }
   return fmtKg(r.value);
 }
 
@@ -138,7 +148,17 @@ function wodRow(r, due) {
     const last = state.wods.results.filter((x) => x.workout === r.workout.id).reduce((a, x) => (x.date > a ? x.date : a), '');
     if (r.entries.some((x) => x.date === last)) cell.append(retestBadge(last));
   }
-  row.append(cell, h('span', { class: 'amt' }, detail(true)), h('span', { class: 'val' }, value(true)), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
+  const head = r.kinds.at(-1);
+  const pace = head ? wodPaceBest(r.workout.scoring, head.entries) : null;
+  const amt = h('span', { class: 'amt' });
+  if (pace) {
+    const tip = pace.from.id === r.best?.id
+      ? t('{n} reps/min', { n: fmt(pace.pace, 1) })
+      : t('Fastest pace, from {result}', { result: fmtResult(r.workout.scoring, pace.from) });
+    amt.append(h('span', { class: 'lift-e1rm', title: tip }, fmtPace(pace.pace)), ' ');
+  }
+  amt.append(detail(true));
+  row.append(cell, amt, h('span', { class: 'val' }, value(true)), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   row.addEventListener('click', () => openWod(r.workout.id, row));
   return row;
 }
@@ -208,6 +228,25 @@ function wodProgress(w) {
   }).filter((x) => x.points.length);
   const yFmt = w.scoring === 'time' ? fmtClock : w.scoring === 'load' ? (v) => fmtKg(v) : (v) => fmt(v);
   return { series, opts: { invert: w.scoring === 'time', yFmt } };
+}
+
+// Pace (reps/min) over time for a Max reps workout with timed results, a line
+// per group; big dots mark each new pace best in that group.
+function wodPaceProgress(w) {
+  const mine = state.wods.results.filter((r) => r.workout === w.id && r.duration > 0).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const series = ['rx', 'rx|vest', 'scaled', 'scaled|vest'].map((group) => {
+    let best = null;
+    const points = mine.filter((r) => wodGroup(r) === group).map((r) => {
+      const value = wodPace(w.scoring, r);
+      const pb = best != null && value > best;
+      if (best == null || pb) best = value;
+      return { date: r.date, value, pb };
+    });
+    const [kind, vest] = group.split('|');
+    return { points, group, cls: [kind === 'scaled' ? 'scaled' : '', vest ? 'vest' : ''].filter(Boolean).join(' '),
+      label: [kind === 'scaled' ? t('Scaled') : 'Rx', vest ? t('in a vest') : ''].filter(Boolean).join(' · ') };
+  }).filter((x) => x.points.length);
+  return { series, opts: { yFmt: (v) => fmtPace(v) } };
 }
 
 // Those results as rows that open their lift's or workout's window.
@@ -309,7 +348,7 @@ export function openWod(id, returnFocus) {
     sub.textContent = [SCORING[w.scoring]() + (w.time_cap ? ` · ${t('time cap {time}', { time: fmtClock(w.time_cap) })}` : ''), ...rows.flatMap((r) => r.kinds.map((k) => (r.scaled
       ? t('Scaled best {value}', { value: fmtResult(w.scoring, k.best) })
       : t('Best {value} on {date}', { value: fmtResult(w.scoring, k.best), date: dfLong.format(parse(k.best.date)) }))))].join(' · ');
-    body.replaceChildren(...[workoutSection(w, draw), progressSection(w), resultsSection(w, draw)].filter(Boolean));
+    body.replaceChildren(...[wodStats(w, rows), workoutSection(w, draw), progressSection(w), resultsSection(w, draw)].filter(Boolean));
   };
   draw();
 }
@@ -320,15 +359,18 @@ function wodCard(w) {
   const rows = wodBoard([w], state.wods.results, state.today).filter((r) => r.best);
   const mine = state.wods.results.filter((r) => r.workout === w.id).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
   const prog = wodProgress(w);
+  const pace = wodPaceBest(w.scoring, mine);
+  const bestTiles = rows.flatMap((r) => r.kinds.map((k) => [r.scaled ? t('Scaled') : t('Best'), fmtResult(w.scoring, k.best, true), k.vest ? `🦺 ${fmtVest(k.best)}` : ''])).slice(0, pace ? 2 : 3);
   return {
     icon: '⏱️', title: w.name, accent: 's3',
     // The footer names the box where it was done (Profile → About you).
     source: state.wods.box ? `📍 ${state.wods.box}` : '',
     sub: SCORING[w.scoring]() + (w.time_cap ? ` · ${t('time cap {time}', { time: fmtClock(w.time_cap) })}` : ''),
     blocks: [
-      // A tile per best (at most three), and the number of results.
+      // A tile per best (at most three), best pace when timed, and the number of results.
       tiles([
-        ...rows.flatMap((r) => r.kinds.map((k) => [r.scaled ? t('Scaled') : t('Best'), fmtResult(w.scoring, k.best, true), k.vest ? `🦺 ${fmtVest(k.best)}` : ''])).slice(0, 3),
+        ...bestTiles,
+        pace && [t('Best pace'), fmt(pace.pace, 1), t('reps/min')],
         [t('Results'), fmt(mine.length), ''],
       ]),
       w.description && textLines(w.description.split('\n').map((text) => ({ text })), t('The workout')),
@@ -338,6 +380,41 @@ function wodCard(w) {
       })), t('History'), { rowH: 28, minRows: 2 }),
     ].filter(Boolean),
   };
+}
+
+// Summary tiles for a Max reps workout with timed results: each kind's best
+// volume alongside its fastest pace (reps/min), and the number of results.
+function wodStats(w, rows) {
+  if (w.scoring !== 'reps') return null;
+  const mine = state.wods.results.filter((r) => r.workout === w.id).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  if (!mine.some((r) => r.duration > 0)) return null;
+  const grid = h('div', { class: 'wo-stats lift-stats' });
+  const tile = (label, value, unit, note, cls = '') => {
+    const d = h('div', { class: cls });
+    const b = h('b', {}, value);
+    if (unit) b.append(h('small', {}, unit));
+    d.append(h('span', {}, label), b);
+    if (note) d.append(h('small', { class: 'muted tile-note' }, note));
+    grid.append(d);
+  };
+  for (const r of rows) {
+    for (const k of r.kinds) {
+      const vestLabel = k.vest ? `🦺 ${fmtVest(k.best)}` : '';
+      tile([r.scaled ? t('Scaled') : t('Best'), vestLabel].filter(Boolean).join(' · '),
+        fmt(k.best.value), t('reps'),
+        [k.best.duration > 0 ? fmtClock(k.best.duration) : '', shortDate(k.best.date)].filter(Boolean).join(' · '));
+      const pace = wodPaceBest(w.scoring, k.entries);
+      if (pace) {
+        const paceVest = k.vest ? `🦺 ${fmtVest(pace.from)}` : '';
+        tile([r.scaled ? t('Scaled') : '', t('Best pace'), paceVest].filter(Boolean).join(' · '),
+          fmt(pace.pace, 1), t('reps/min'),
+          pace.from.id === k.best.id ? shortDate(pace.from.date) : t('from {result}', { result: fmtResult(w.scoring, pace.from, true) }),
+          'lift-1rm');
+      }
+    }
+  }
+  tile(t('Results'), String(mine.length), '', t('since {date}', { date: dfMonthYear.format(parse(mine[0].date)) }));
+  return grid;
 }
 
 function workoutSection(w, redraw) {
@@ -355,26 +432,52 @@ function workoutSection(w, redraw) {
 
 // The results over time, a line for each best kept apart (Rx and scaled,
 // with and without a vest); better is up, also for times. Capped results
-// count reps, not seconds, and stay out. From two results of one kind on.
+// count reps, not seconds, and stay out. Timed Max reps workouts can also
+// switch to pace (reps/min). From two results of one kind on.
 function progressSection(w) {
-  const { series, opts } = wodProgress(w);
-  if (!series.some((x) => x.points.length > 1)) return null;
-  const n = series.reduce((a, x) => a + x.points.length, 0);
+  const main = wodProgress(w);
+  const pace = w.scoring === 'reps' ? wodPaceProgress(w) : null;
+  const hasMain = main.series.some((x) => x.points.length > 1);
+  const hasPace = !!pace?.series.some((x) => x.points.length > 1);
+  if (!hasMain && !hasPace) return null;
+  const views = [
+    hasMain && ['main', t('Reps'), main],
+    hasPace && ['pace', t('Pace'), pace],
+  ].filter(Boolean);
+  let view = views.some(([k]) => k === store.get('wodView')) ? store.get('wodView') : views[0][0];
   const sec = h('section', { class: 'wo-sec' });
   const hd = h('div', { class: 'wo-sec-head' });
-  hd.append(h('h3', {}, t('Progress')), h('span', { class: 'muted' }, w.scoring === 'time' ? t('faster is up') : t('big dots: new bests')));
+  const hint = h('span', { class: 'muted' });
+  hd.append(h('h3', {}, t('Progress')), hint);
+  const pills = h('div', { class: 'strength-view', role: 'group', 'aria-label': t('Show as') });
   const host = h('div', { class: 'prog-chart' });
-  sec.append(hd, host);
-  if (series.length > 1) {
-    const legend = h('ul', { class: 'prog-legend' });
-    for (const x of series) {
-      const li = h('li');
-      li.append(h('span', { class: 'key ' + x.cls }), x.label);
-      legend.append(li);
+  const legend = h('ul', { class: 'prog-legend' });
+  const draw = () => {
+    const [, , cur] = views.find(([k]) => k === view);
+    const n = cur.series.reduce((a, x) => a + x.points.length, 0);
+    hint.textContent = view === 'pace' ? t('reps per minute · big dots: fastest pace') : (w.scoring === 'time' ? t('faster is up') : t('big dots: new bests'));
+    for (const b of pills.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    legend.replaceChildren();
+    legend.hidden = cur.series.length <= 1;
+    if (cur.series.length > 1) {
+      for (const x of cur.series) {
+        const li = h('li');
+        li.append(h('span', { class: 'key ' + x.cls }), x.label);
+        legend.append(li);
+      }
     }
-    sec.append(legend);
+    progressChart(host, cur.series, { ...cur.opts, aria: t('{name}: {n} results over time', { name: w.name, n }) });
+  };
+  if (views.length > 1) {
+    for (const [k, label] of views) {
+      const b = h('button', { class: 'pill-btn', type: 'button', 'data-view': k }, label);
+      b.onclick = () => { view = k; store.set('wodView', k); draw(); };
+      pills.append(b);
+    }
+    hd.append(pills);
   }
-  requestAnimationFrame(() => progressChart(host, series, { ...opts, aria: t('{name}: {n} results over time', { name: w.name, n }) }));
+  sec.append(hd, host, legend);
+  requestAnimationFrame(draw);
   return sec;
 }
 
@@ -418,7 +521,8 @@ function resultsSection(w, redraw) {
       name.append(go);
     }
     const ready = state.byDate?.get(r.date)?.scores?.readiness?.value;
-    const note = [was ? fmtWas(w.scoring, was, r) : '', linked ? sessionSummary(linked.w) : '', ready != null ? t('Readiness {value}', { value: ready }) : '', r.note].filter(Boolean).join(' · ');
+    const pace = wodPace(w.scoring, r);
+    const note = [pace != null ? fmtPace(pace) : '', was ? fmtWas(w.scoring, was, r) : '', linked ? sessionSummary(linked.w) : '', ready != null ? t('Readiness {value}', { value: ready }) : '', r.note].filter(Boolean).join(' · ');
     row.append(name, h('span', { class: 'amt' }, note), h('span', { class: 'val', title: fmtResult(w.scoring, r) }, fmtResult(w.scoring, r, true)));
     if (mayEditLifts()) {
       const edit = h('button', { class: 'icon-btn lift-edit', type: 'button', 'aria-label': t('Change the result of {date}', { date: dfLong.format(parse(r.date)) }), title: t('Edit') }, '✎');
@@ -566,6 +670,16 @@ export function openWorkoutForm({ workout, returnFocus, after, onCreated }) {
   });
 }
 
+// Reads an optional clock duration input ("15:00", "1:02:05") as seconds,
+// returning 0 when left blank.
+function readDuration(input) {
+  const raw = input.value.trim();
+  if (!raw) return 0;
+  const s = parseClock(raw);
+  if (!s) throw new Error('check:' + t('Write the time like 4:12 or 1:02:05.'));
+  return s;
+}
+
 // The fields of a result of workout (v: the result, or its blanks) by how
 // it is scored, and Scaled, appended to form through field (as formDialog's):
 // the first input, and read() for what to send. read throws "check:…" for a
@@ -599,11 +713,13 @@ export function resultInputs(form, field, workout, v) {
   } else if (workout.scoring === 'rounds') {
     const rounds = first = field(t('Rounds'), h('input', { class: 'field', type: 'number', required: '', min: '0', max: '999', step: '1', inputmode: 'numeric', value: v.value ?? '' }));
     const reps = field(t('Reps after them'), h('input', { class: 'field', type: 'number', min: '0', max: '999', step: '1', inputmode: 'numeric', value: v.reps || 0 }));
-    read = () => ({ value: Number(rounds.value), reps: Number(reps.value) || 0 });
+    const dur = field(t('Time'), h('input', { class: 'field', type: 'text', inputmode: 'text', autocomplete: 'off', placeholder: t('optional'), value: v.duration > 0 ? fmtClock(v.duration) : '' }), t('optional · minutes:seconds, or h:mm:ss; at the same score, less time wins'));
+    read = () => ({ value: Number(rounds.value), reps: Number(reps.value) || 0, duration: readDuration(dur) });
   } else {
     const load = workout.scoring === 'load';
     const n = first = field(load ? t('Weight (kg)') : t('Reps'), h('input', { class: 'field', type: 'number', required: '', min: load ? '0.5' : '1', max: load ? '500' : '99999', step: load ? '0.25' : '1', inputmode: load ? 'decimal' : 'numeric', value: v.value }));
-    read = () => ({ value: Number(n.value) });
+    const dur = load ? null : field(t('Time'), h('input', { class: 'field', type: 'text', inputmode: 'text', autocomplete: 'off', placeholder: t('optional'), value: v.duration > 0 ? fmtClock(v.duration) : '' }), t('optional · minutes:seconds, or h:mm:ss; at the same score, less time wins'));
+    read = () => (load ? { value: Number(n.value) } : { value: Number(n.value), duration: readDuration(dur) });
   }
   const wrap = h('label', { class: 'lift-check' });
   const scaled = h('input', { type: 'checkbox' });
@@ -646,7 +762,7 @@ export function resultInputs(form, field, workout, v) {
 // result linked already keeps its link unless it is unticked. Otherwise the
 // form offers a Fitbit workout of the date picked, as the lift form does.
 export function openResultForm({ workout, result, link, returnFocus, after }) {
-  const v = result || { value: '', reps: 0, scaled: false, date: link?.date || state.today || '', note: '' };
+  const v = result || { value: '', reps: 0, duration: 0, scaled: false, date: link?.date || state.today || '', note: '' };
   const fixed = link || (result && fitbitWorkout(result) && { id: result.fitbit_workout, date: result.date, label: fitbitWorkout(result).label }) || null;
   let linkTo = fixed;
   let linked = null;

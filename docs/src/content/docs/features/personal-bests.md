@@ -31,12 +31,14 @@ A lift's window:
 
 - **For time:** done as fast as you can (Fran, Murph); less time is better.
 - **AMRAP:** as many rounds as possible in a set time (Cindy): the full rounds, plus the reps of the round you were in.
-- **Max reps:** all the reps in a set time: Fight Gone Bad, a Tabata, or an EMOM scored by its reps.
+- **Max reps:** all the reps in a set or changing time: Fight Gone Bad, a Tabata, an EMOM, or progressive volume blocks like Murph prep.
 - **Max weight:** the heaviest weight you got, like a 1RM clean in 15 minutes.
 
 Each result gets a date, an optional note and **Scaled** when you did it lighter or easier, which keeps its own best.
 
 **Weighted vest** (off by default) notes the vest you wore, in kg or lb: everything you wear, the vest and its plates. Results in a vest have a best of their own, next to the best without one, as scaled results do: Murph keeps one row in the list (showing the vest's best when there is one), and its window shows both bests and charts them as two lines. Among the results in a vest a heavier vest beats a lighter one, whatever the score; at the same vest the score decides.
+
+**Time** (optional on **Max reps** and **AMRAP** results) notes how long the session lasted, for workouts whose duration changes as you scale up (such as a single **Murph Prep** benchmark where you increase rounds, reps or time). More reps (or rounds) still win first; at the same score, a shorter time breaks the tie. For timed **Max reps** results, Eumetria also computes the pace in **reps/min**—showing the fastest pace as a pill in the list, as a **Best pace** tile in the workout's window, and as a **Reps / Pace** switch on the progress chart.
 
 A workout for time can have a time cap: a result that didn't finish is noted as the reps done and ranks below every finished time. How a workout is scored can't change once it has results. Its window charts the results (faster is up for times).
 

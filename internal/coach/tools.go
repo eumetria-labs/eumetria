@@ -1048,14 +1048,16 @@ func wodsTool(ctx context.Context, d *Data, args json.RawMessage) (any, error) {
 		return nil, err
 	}
 	type res struct {
-		Date   string  `json:"date"`
-		Value  float64 `json:"value"`
-		Reps   int     `json:"reps,omitempty"`
-		Scaled bool    `json:"scaled,omitempty"`
-		Capped bool    `json:"capped,omitempty"`
-		Vest   float64 `json:"vest,omitempty"`
-		Unit   string  `json:"vest_unit,omitempty"`
-		Note   string  `json:"note,omitempty"`
+		Date     string  `json:"date"`
+		Value    float64 `json:"value"`
+		Reps     int     `json:"reps,omitempty"`
+		Duration int     `json:"duration_s,omitempty"`
+		Pace     float64 `json:"reps_per_min,omitempty"`
+		Scaled   bool    `json:"scaled,omitempty"`
+		Capped   bool    `json:"capped,omitempty"`
+		Vest     float64 `json:"vest,omitempty"`
+		Unit     string  `json:"vest_unit,omitempty"`
+		Note     string  `json:"note,omitempty"`
 	}
 	type wod struct {
 		Name        string `json:"name"`
@@ -1085,7 +1087,8 @@ func wodsTool(ctx context.Context, d *Data, args json.RawMessage) (any, error) {
 		if n++; n > MaxRows {
 			break
 		}
-		x.Results = append(x.Results, res{r.Date, r.Value, r.Reps, r.Scaled, r.Capped, r.Vest, r.VestUnit, clip(r.Note)})
+		pace := math.Round(r.Pace(x.Scoring)*10) / 10
+		x.Results = append(x.Results, res{r.Date, r.Value, r.Reps, r.Duration, pace, r.Scaled, r.Capped, r.Vest, r.VestUnit, clip(r.Note)})
 	}
 	out := map[string]any{"workouts": rows}
 	if n > MaxRows {

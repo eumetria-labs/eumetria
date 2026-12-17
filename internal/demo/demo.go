@@ -439,6 +439,7 @@ func Wods(today time.Time) ([]wods.Workout, []wods.Result) {
 		{ID: 3, Name: "Grace", Scoring: wods.Time, Description: "30 Clean & Jerks for time, 61 kg"},
 		{ID: 4, Name: "Friday Chipper", Scoring: wods.Time, TimeCap: 20 * 60, Description: "50 Wall Balls\n40 Box Jumps\n30 Kettlebell Swings 24 kg\n20 Burpees\n10 Muscle-ups"},
 		{ID: 5, Name: "Murph", Scoring: wods.Time, Description: "1 Mile Run\n100 Pull-ups\n200 Push-ups\n300 Air Squats\n1 Mile Run\nWith a 9/6 kg vest"},
+		{ID: 6, Name: "Murph Prep", Scoring: wods.Reps, Description: "Pull-ups, push-ups and air squats toward 100-200-300\nScale rounds, reps or time; add a vest as volume builds"},
 	}
 	for i := range workouts {
 		stamp(&workouts[i])
@@ -483,6 +484,15 @@ func Wods(today time.Time) ([]wods.Workout, []wods.Result) {
 	results[len(results)-1].Vest, results[len(results)-1].VestUnit = 20, wods.Lb
 	add(5, 58*60+30, 0, false, today.AddDate(0, 0, -25), "")
 	results[len(results)-1].Vest, results[len(results)-1].VestUnit = 20, wods.Lb
+	// Murph Prep: timed Max reps results scaling up time and reps per round.
+	add(6, 255, 0, false, today.AddDate(0, 0, -90), "15 rds of 2-5-10")
+	results[len(results)-1].Duration = 15 * 60
+	add(6, 315, 0, false, today.AddDate(0, 0, -55), "15 rds of 3-6-12")
+	results[len(results)-1].Duration = 15 * 60
+	add(6, 340, 0, false, today.AddDate(0, 0, -20), "20 min EMOM, 2-5-10")
+	results[len(results)-1].Duration = 20 * 60
+	add(6, 340, 0, false, today.AddDate(0, 0, -6), "20 rds of 2-5-10, faster")
+	results[len(results)-1].Duration = 18*60 + 30
 	return workouts, results
 }
 

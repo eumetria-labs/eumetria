@@ -2536,7 +2536,8 @@ textarea.field.note-input[hidden], .note-preview[hidden] { display: none; }
 /* ---------- a lift's one-rep max (lifts.js) ---------- */
 .lift-e1rm { display: inline-block; padding: 1px 7px; margin-right: 2px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: var(--ink); background: color-mix(in oklab, var(--s3) 18%, var(--surface)); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lift-stats { margin-bottom: 4px; }
-#lifts .lift-row .amt { white-space: normal; }
+#lifts .lift-row .amt,
+#wods .lift-row .amt { white-space: normal; }
 .lift-stats .tile-note { display: block; margin-top: 1px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lift-stats .lift-1rm { background: color-mix(in oklab, var(--s3) 16%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--s3) 45%, transparent); }
 .lift-stats b small { margin-left: 3px; font-size: 12px; font-weight: 500; color: var(--ink-2); }

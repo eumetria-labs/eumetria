@@ -153,11 +153,12 @@ test('lifts and benchmark workouts of the range, with their bests', () => {
       { id: 3, lift: 'Snatch', kg: 70, reps: 1, date: '2026-10-20' },
     ],
     wods: {
-      workouts: [{ id: 1, name: 'Fran', scoring: 'time', description: '21-15-9' }, { id: 2, name: 'Cindy', scoring: 'rounds' }],
+      workouts: [{ id: 1, name: 'Fran', scoring: 'time', description: '21-15-9' }, { id: 2, name: 'Cindy', scoring: 'rounds' }, { id: 3, name: 'Murph Prep', scoring: 'reps' }],
       results: [
         { id: 1, workout: 1, value: 300, date: '2026-10-01' },
         { id: 2, workout: 1, value: 290, date: '2026-10-13' },
         { id: 3, workout: 2, value: 15, reps: 7, scaled: true, date: '2026-10-14' },
+        { id: 4, workout: 3, value: 340, duration: 1200, date: '2026-10-14' },
       ],
     },
   };
@@ -165,10 +166,11 @@ test('lifts and benchmark workouts of the range, with their bests', () => {
   const get = (n) => tables.find(([name]) => name === n);
   assert.deepEqual(get('lifts')[2], [{ date: '2026-10-12', lift: 'Snatch', kg: 62.5, reps: 1, personal_best: true, note: 'finally' }]);
   assert.deepEqual(get('benchmark_results')[2], [
-    { date: '2026-10-13', workout: 'Fran', scoring: 'time', value: 290, reps_after_rounds: null, scaled: null, capped: null, vest: null, vest_unit: null, personal_best: true, fitbit_workout: null, note: null },
-    { date: '2026-10-14', workout: 'Cindy', scoring: 'rounds', value: 15, reps_after_rounds: 7, scaled: true, capped: null, vest: null, vest_unit: null, personal_best: null, fitbit_workout: null, note: null },
+    { date: '2026-10-13', workout: 'Fran', scoring: 'time', value: 290, reps_after_rounds: null, duration_s: null, reps_per_min: null, scaled: null, capped: null, vest: null, vest_unit: null, personal_best: true, fitbit_workout: null, note: null },
+    { date: '2026-10-14', workout: 'Cindy', scoring: 'rounds', value: 15, reps_after_rounds: 7, duration_s: null, reps_per_min: null, scaled: true, capped: null, vest: null, vest_unit: null, personal_best: null, fitbit_workout: null, note: null },
+    { date: '2026-10-14', workout: 'Murph Prep', scoring: 'reps', value: 340, reps_after_rounds: null, duration_s: 1200, reps_per_min: 17, scaled: null, capped: null, vest: null, vest_unit: null, personal_best: null, fitbit_workout: null, note: null },
   ]);
-  assert.equal(get('benchmark_workouts')[2].length, 2);
+  assert.equal(get('benchmark_workouts')[2].length, 3);
   // Without them (as before), no such tables.
   assert.ok(!exportTables(data, '2026-10-11', '2026-10-14').some(([n]) => n === 'lifts'));
   assert.ok(exportFiles(data, '2026-10-11', '2026-10-14', 'csv', new Date(), bests).some(([p]) => p.endsWith('/benchmark_results.csv')));
