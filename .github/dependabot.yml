@@ -1,5 +1,7 @@
 # Updates proposed as pull requests: the pinned base image (Dockerfile), the
-# GitHub Actions, the Go modules and the docs' npm packages. CI tests each one.
+# GitHub Actions, the Go modules and the docs' npm packages. CI tests each one. The Go modules and the npm packages come as
+# one pull request each: separate ones touch the same lines of go.mod, go.sum
+# and package-lock.json, so merging one put the next in conflict.
 version: 2
 updates:
   - package-ecosystem: docker
@@ -22,7 +24,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
   - package-ecosystem: npm
     directory: /docs
     schedule:
       interval: weekly
+    groups:
+      docs:
+        patterns: ["*"]
