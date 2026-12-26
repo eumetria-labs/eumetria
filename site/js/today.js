@@ -8,6 +8,8 @@ import { can, reduceMotion, state } from './state.js';
 import { ring, sparkline } from './charts.js';
 import { openDay } from './sheet.js';
 import { highlights, macroGoal } from './insights.js';
+import { rangeText } from './phase.js';
+import { outOfRange, rangeNow } from './weight.js';
 import { t, tn } from './i18n.js';
 import { renderTodayScores } from './scores.js';
 import { liftBoard, retestDue, wodBoard } from './health.js';
@@ -288,12 +290,20 @@ export function renderTiles(s) {
     wGood = !!g.weight && Math.abs(rangeW.at(-1).weight - g.weight) < Math.abs(rangeW[0].weight - g.weight);
   }
 
+  // In a maintain phase the 7-day average counts, against the phase's range.
+  // Without a weigh-in in those days only the range is named.
+  const wNow = rangeNow();
+  const wStatus = wNow?.status;
+  const wRange = wNow && t('Range {range} kg', { range: rangeText(wNow.range) });
+  if (wStatus) wGood = !wStatus.side;
+
   const daily = (key, pred = (r) => r[key] > 0) => complete.map((r) => (pred(r) ? r[key] : null));
   const food = can('view.nutrition');
   const tiles = [
     food && {
       label: t('Weight'), value: latest?.weight, digits: 1, unit: 'kg', ctx: wCtx, good: wGood,
-      chip: g.weight && latest ? t('{kg} kg to goal', { kg: fmt(Math.abs(latest.weight - g.weight), 1) }) : '',
+      chip: wNow ? (!wStatus ? wRange : wStatus.side ? outOfRange(wStatus) : t('In range') + ` · ${rangeText(wNow.range)}\u00a0kg`) : g.weight && latest ? t('{kg} kg to goal', { kg: fmt(Math.abs(latest.weight - g.weight), 1) }) : '',
+      chipTitle: wStatus ? wRange + ' · ' + t('7-day average {kg} kg', { kg: fmt(wNow.avg, 1) }) : '',
       spark: rows.map((r) => r.weight ?? null),
     },
     food && {
@@ -324,7 +334,7 @@ export function renderTiles(s) {
     if (tile.delta != null && Math.abs(tile.delta) >= 0.005) {
       v.append(h('span', { class: 'chip', title: prevLabel }, `${tile.delta > 0 ? '▲' : '▼'} ${fmt(Math.abs(tile.delta) * 100)}%`));
     } else if (tile.chip) {
-      const chip = h('span', { class: 'chip' });
+      const chip = h('span', { class: 'chip', title: tile.chipTitle || '' });
       chip.append(emoji('🎯'), tile.chip);
       v.append(chip);
     }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"eumetria/internal/phases"
@@ -75,5 +76,42 @@ func TestPhasesFollowTheScopes(t *testing.T) {
 		if !seen[want] {
 			t.Errorf("no %s in the audit log", want)
 		}
+	}
+}
+
+// A maintain phase's weight range goes with the weight (view.nutrition):
+// who sees only health data doesn't get it, and keeps it when changing the
+// rest of the phase.
+func TestPhaseRangeNeedsNutrition(t *testing.T) {
+	e := newTestEnv(t, true)
+	ctx := context.Background()
+	athlete := e.lifter(t) // view.health and edit.lifts only
+	anna := e.signIn(t, "anna", viewerPassword, false)
+	store := &phases.Store{DB: e.store.DB, Now: e.store.Now}
+	patrick, err := e.store.UserByName(ctx, "patrick")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ph, err := store.Add(ctx, phases.Input{Kind: phases.Maintain, Start: "2026-10-01", TargetKg: 74, BandKg: 1.5}, patrick.ID)
+	if err != nil || ph.TargetKg != 74 || ph.BandKg != 1.5 {
+		t.Fatalf("add = %+v, %v", ph, err)
+	}
+
+	if _, body := e.do(t, anna, "GET", "/api/phases", ""); !strings.Contains(body, `"target_kg":74`) || !strings.Contains(body, `"band_kg":1.5`) {
+		t.Errorf("anna's phases = %s", body)
+	}
+	if _, body := e.do(t, athlete, "GET", "/api/phases", ""); strings.Contains(body, "_kg") {
+		t.Errorf("the range without view.nutrition: %s", body)
+	}
+	path := fmt.Sprintf("/api/phases/%d", ph.ID)
+	res, body := e.do(t, athlete, "PUT", path, `{"kind":"maintain","start":"2026-10-01","note":"steady","target_kg":60}`, sameSite)
+	if res.StatusCode != 200 || strings.Contains(body, "_kg") {
+		t.Errorf("change = %d %s", res.StatusCode, body)
+	}
+	if got, err := store.Get(ctx, ph.ID); err != nil || got.Note != "steady" || got.TargetKg != 74 || got.BandKg != 1.5 {
+		t.Errorf("after the change = %+v, %v", got, err)
+	}
+	if res, _ := e.do(t, athlete, "POST", "/api/phases", `{"kind":"maintain","start":"2026-10-01","band_kg":9}`, sameSite); res.StatusCode != 400 {
+		t.Errorf("a band of 9 kg = %d, want 400", res.StatusCode)
 	}
 }

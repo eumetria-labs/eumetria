@@ -100,6 +100,9 @@ type Phase struct {
 	// The week of the phase that the review's last day falls in, from 1.
 	Week int    `json:"week_of_phase"`
 	Note string `json:"note,omitempty"`
+	// The weight range a maintain phase stays in.
+	RangeLowKg  float64 `json:"weight_range_low_kg,omitempty"`
+	RangeHighKg float64 `json:"weight_range_high_kg,omitempty"`
 }
 
 // Event is a one-day event the person noted (a competition, a race).
@@ -614,7 +617,9 @@ func (w *Week) AddPhases(all []phases.Phase) {
 			at, _ = time.Parse(time.DateOnly, p.End)
 		}
 		week := int(at.Sub(start).Hours()/24)/7 + 1
-		w.Phases = append(w.Phases, Phase{Kind: p.Kind, Name: clip(p.Label, nameMax), Start: p.Start, End: p.End, Week: week, Note: clip(p.Note, noteMax)})
+		low, high, _ := p.Range(w.Goals.WeightKg)
+		w.Phases = append(w.Phases, Phase{Kind: p.Kind, Name: clip(p.Label, nameMax), Start: p.Start, End: p.End, Week: week, Note: clip(p.Note, noteMax),
+			RangeLowKg: low, RangeHighKg: high})
 	}
 	w.chronotype()
 }

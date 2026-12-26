@@ -134,7 +134,7 @@ func TestAddLifts(t *testing.T) {
 
 func TestAddPhases(t *testing.T) {
 	// The week is still running: its last day is Wednesday.
-	w := Week{From: "2026-10-19", To: "2026-10-25", Days: []Day{{Date: "2026-10-19"}, {Date: "2026-10-20"}, {Date: "2026-10-21"}}}
+	w := Week{From: "2026-10-19", To: "2026-10-25", Goals: Goals{WeightKg: 74}, Days: []Day{{Date: "2026-10-19"}, {Date: "2026-10-20"}, {Date: "2026-10-21"}}}
 	w.AddPhases([]phases.Phase{
 		{Kind: phases.Cut, Label: "Summer cut", Start: "2026-06-01", End: "2026-08-31"},  // long over
 		{Kind: phases.Maintain, Start: "2026-09-01", End: "2026-10-19"},                  // ends on Monday
@@ -145,7 +145,7 @@ func TestAddPhases(t *testing.T) {
 		{Kind: phases.Event, Label: "Too far", Start: "2027-03-01", End: "2027-03-01"},
 	})
 	wantP := []Phase{
-		{Kind: "maintain", Start: "2026-09-01", End: "2026-10-19", Week: 7},
+		{Kind: "maintain", Start: "2026-09-01", End: "2026-10-19", Week: 7, RangeLowKg: 73, RangeHighKg: 75},
 		{Kind: "bulk", Start: "2026-10-20", Week: 1, Note: "slow"},
 	}
 	if len(w.Phases) != len(wantP) {

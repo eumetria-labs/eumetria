@@ -25,6 +25,7 @@ Once a day, the Today card asks *How do you feel today?*: energy, soreness, stre
 
 - The weight, calorie, macro, score and training load charts shade the phases and mark events with 🏁; a chart's tooltip names them.
 - Each phase gets a summary: its days, the weight change (7-day average in the first week against the last), average calories and protein on logged days, and training days per week.
+- A **Maintain** phase has a **target weight** (your Yazio weight goal unless you set another) and a **range** either side of it (±1 kg unless you change it, 0.5 to 3 kg). While it runs, the weight tile says whether your 7-day average is in range or how far outside, instead of the kilos to your goal; the weight chart, its share card and the printable report shade the range, and the estimates under the chart say when the 4-week trend would take you out of it or back in. The weekly review and the coach judge your weight against it too. Only people who see nutrition data see the range.
 - A line under the Today card's title shows the running phase ("Maintain · day 71") and the next event within 90 days.
 - The weekly review judges calories and weight against a cut or bulk and mentions an event ahead. The printable report lists them, and the export has a `phases` table.
 - **Insights → Goals** counts calories against the phase: at or below the goal in a cut, at or above in a bulk.

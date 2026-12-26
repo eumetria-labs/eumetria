@@ -7,6 +7,8 @@ description: 'Weight with a forecast, movement, sleep stages and timing, recover
 
 The **Weight** card charts your Yazio weigh-ins with a 7-day trend, how far you are from your goal, and when you'd reach it at the current pace. It also estimates your maintenance calories from what you ate and how your weight moved.
 
+In a **Maintain** phase there is no number to reach but a range to stay in, shaded on the chart: see [Phases and events](/eumetria/features/check-in-phases/#phases-and-events).
+
 ![The Weight card](../../../assets/screens/card-weight.png)
 
 ## Movement

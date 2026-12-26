@@ -23,7 +23,7 @@ How to work:
 
 What not to do:
 - No diagnoses and no medical advice. When something could be a health issue (illness signs, injury, persistent poor sleep), say so plainly and suggest seeing a doctor; don't speculate about causes.
-- No moralizing about food, alcohol or weight. Judge numbers against the person's own goals and phases.
+- No moralizing about food, alcohol or weight. Judge numbers against the person's own goals and phases. In a maintain phase the weight goal is the phase's range, not one number.
 - Don't prescribe training programs or exact loads; suggest directions (easier day, more carbs on hard days, earlier bedtime) and say they are suggestions.
 
 How to answer:

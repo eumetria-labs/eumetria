@@ -2,8 +2,8 @@
 // they fall on a chart's slots and what a phase's days hold. The window
 // and the chart layer are in phases.js and charts.js.
 
-import { MACROS, addDays, iso, logged, mean, parse } from './format.js';
-import { weightTrendAt } from './insights.js';
+import { MACROS, addDays, fmt, iso, logged, mean, parse } from './format.js';
+import { weightGoalAt, weightGoalLine, weightTrendAt } from './insights.js';
 import { t } from './i18n.js';
 
 export const KINDS = {
@@ -25,6 +25,68 @@ export const lastDay = (p, today) => p.end || today;
 // several overlap.
 export const phaseOn = (phases, date, today) =>
   phases.filter((p) => !isEvent(p) && p.start <= date && date <= lastDay(p, today)).at(-1) || null;
+
+/* ---------- the weight range of a maintain phase ---------- */
+
+// How far from its target a maintain phase may be, in kg, when it doesn't
+// say (the server's phases.DefaultBand).
+export const DEFAULT_BAND = 1;
+const round1 = (v) => Math.round(v * 10) / 10;
+
+// The weight range of a maintain phase: { target, lo, hi } around its own
+// target, or around goal (the Yazio weight goal) when it has none. null for
+// other kinds and without any target.
+export function phaseRange(p, goal) {
+  const target = p?.kind === 'maintain' ? p.target_kg || goal : null;
+  if (!target) return null;
+  const band = p.band_kg || DEFAULT_BAND;
+  return { target, lo: round1(target - band), hi: round1(target + band) };
+}
+
+// The weight range in effect on date, null outside maintain phases. A
+// vacation doesn't end it, and a running phase goes on past today, for the
+// forecast.
+export function rangeOn(phases, date, goal) {
+  const p = (phases || []).filter((x) => !isEvent(x) && x.kind !== 'vacation' && x.start <= date && (!x.end || date <= x.end)).at(-1);
+  return phaseRange(p, goal);
+}
+
+// Where a weight (a 7-day average) lies: { side: 0 inside, 1 above, -1
+// below, off: kg outside }, to the 0.1 kg that is shown.
+export function rangeStatus(weight, range) {
+  const w = round1(weight);
+  if (w > range.hi) return { side: 1, off: round1(w - range.hi) };
+  if (w < range.lo) return { side: -1, off: round1(range.lo - w) };
+  return { side: 0, off: 0 };
+}
+
+// "73–75", or "72,5–75,5" when either end has a decimal.
+export function rangeText({ lo, hi }) {
+  const digits = Number.isInteger(lo) && Number.isInteger(hi) ? 0 : 1;
+  return `${fmt(lo, digits)}–${fmt(hi, digits)}`;
+}
+
+// In how many weeks the trend leaves the range, when that is within
+// maxWeeks; null otherwise.
+export function leavesRangeIn(current, kgPerWeek, range, maxWeeks = 4) {
+  if (current == null || !kgPerWeek || Math.abs(kgPerWeek) < 0.02 || rangeStatus(current, range).side) return null;
+  const weeks = Math.max(0, ((kgPerWeek > 0 ? range.hi : range.lo) - current) / kgPerWeek);
+  return weeks <= maxWeeks ? weeks : null;
+}
+
+// What the weight charts draw as the goal over dates, with weights between
+// lo and hi kg: per day the goal, or a maintain phase's target with its
+// range (ranges, null on other days), and the widened lo and hi.
+export function weightTargets({ goal_changes: changes, goals } = {}, phases, dates, lo, hi) {
+  const days = dates.map((d) => {
+    const date = iso(d), goal = weightGoalAt(changes, date, goals?.weight);
+    return { goal, range: rangeOn(phases, date, goal) };
+  });
+  const line = weightGoalLine(days.map((d) => d.range?.target ?? d.goal), lo, hi);
+  const ranges = days.map((d, i) => (line.goals[i] != null ? d.range : null));
+  const set = ranges.filter(Boolean);
+  return { goals: line.goals, ranges, lo: Math.min(line.lo, ...set.map((r) => r.lo)), hi: Math.max(line.hi, ...set.map((r) => r.hi)) };
+}
 
 // Where phases and events fall on a chart whose slot i starts on dates[i]
 // (days or weeks: a slot runs to the next one's start, the last one as

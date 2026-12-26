@@ -6,7 +6,8 @@ import { $, h, svg } from './dom.js';
 import { state } from './state.js';
 import { legendToggles } from './legend.js';
 import { drawGoalMarks, fadeArea, goalMarks, goalTipRows, linePath, smoothPath, stepPath, timeChart, valuePill } from './charts.js';
-import { energyBalance, goalForecast, slope, weightForecast, weightGoalAt, weightGoalLine, weightTrendAt } from './insights.js';
+import { energyBalance, goalForecast, slope, weightForecast, weightTrendAt } from './insights.js';
+import { leavesRangeIn, rangeOn, rangeStatus, rangeText, weightTargets } from './phase.js';
 import { t, tn } from './i18n.js';
 
 // The rows the card shows, for its share button (cards.js).
@@ -16,7 +17,6 @@ export const weightRows = () => shownRows;
 export function renderWeight(s) {
   const { rows } = s;
   shownRows = rows;
-  const g = state.data.goals || {};
   // Trailing 7-day mean of weigh-ins, looking back before the range start.
   const on = legendToggles($('#weight-card .legend'), 'weight', () => renderWeight(s));
   // A hidden series draws as no values; the forecast goes with the average.
@@ -34,9 +34,9 @@ export function renderWeight(s) {
   const dates = Array.from({ length: n }, (_, i) => addDays(parse(rows[0].date), i));
   const vals = [...pts, ...trend, ...ahead].filter((v) => v != null);
 
-  // The weight goal as it was on each day: a step line when it changed.
-  const goalAt = dates.map((d) => weightGoalAt(state.data.goal_changes, iso(d), g.weight));
-  const { goals: shown, lo, hi } = weightGoalLine(goalAt, Math.min(...vals), Math.max(...vals));
+  // The weight goal as it was on each day: a step line when it changed,
+  // with the range around it in a maintain phase.
+  const { goals: shown, ranges, lo, hi } = weightTargets(state.data, state.phases, dates, Math.min(...vals), Math.max(...vals));
   // One point per day, also on long ranges.
   const marks = goalMarks(rows.map((r) => ({ start: parse(r.date), rows: [r] })), ['energy', 'weight']);
 
@@ -50,7 +50,7 @@ export function renderWeight(s) {
     y: [lo - 0.5, hi + 0.5],
     last: rows.length - 1,
     draw(gr, ctx) {
-      drawWeight(gr, ctx, { days: rows.length, trend, pts, goals: shown, marks, f, id: 'fade-weight', dot: { r: rows.length > 120 ? 3 : 4, cls: 'mark-dot s1-soft' } });
+      drawWeight(gr, ctx, { days: rows.length, trend, pts, goals: shown, ranges, marks, f, id: 'fade-weight', dot: { r: rows.length > 120 ? 3 : 4, cls: 'mark-dot s1-soft' } });
     },
     tip(i) {
       if (i >= rows.length) {
@@ -71,11 +71,14 @@ export function renderWeight(s) {
   });
 }
 
+const sameRange = (a, b) => a?.lo === b?.lo && a?.hi === b?.hi;
+
 // The weight chart's marks, on the page and in the printed report: the
-// forecast band, the goal as a step line, the 7-day trend over its fade,
+// forecast band, the goal as a step line (in a maintain phase in the middle
+// of its range, ranges per day), the 7-day trend over its fade,
 // the weigh-ins, goal changes, the forecast and the current value. days is
 // how many slots are real days; dot sets the weigh-in dots' size and class.
-export function drawWeight(gr, ctx, { days, trend, pts, goals, marks, f, id, dot }) {
+export function drawWeight(gr, ctx, { days, trend, pts, goals, ranges = [], marks, f, id, dot }) {
   const { x, y, step, top, bottom, right } = ctx;
   if (f && f.n > days) {
     // The days ahead, shaded and named.
@@ -83,12 +86,22 @@ export function drawWeight(gr, ctx, { days, trend, pts, goals, marks, f, id, dot
     gr.append(svg('rect', { x: fx, y: top, width: right - fx, height: bottom - top, class: 'future-band' }));
     gr.append(svg('text', { x: right - 6, y: top + 13, 'text-anchor': 'end', class: 'future-label' }, t('Forecast')));
   }
+  // The range as one box per run of days with the same one.
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i];
+    if (!r) continue;
+    const from = i;
+    while (sameRange(ranges[i + 1], r)) i++;
+    const x0 = x(from) - step / 2;
+    gr.append(svg('rect', { x: x0, y: y(r.hi), width: x(i) + step / 2 - x0, height: y(r.lo) - y(r.hi), class: 'goal-range' }));
+  }
   if (goals.some((v) => v != null)) {
     gr.append(svg('path', { d: stepPath(goals, x, y, step), class: 'goal-line' }));
-    // Labelled where the current goal's segment starts.
+    // Labelled where the current goal's segment starts; a range at its top,
+    // since the weights lie around its middle.
     let gi = goals.findLastIndex((v) => v != null);
-    while (gi > 0 && goals[gi - 1] === goals[gi]) gi--;
-    gr.append(svg('text', { x: Math.max(x(gi) - step / 2, x(0)) + 6, y: y(goals[gi]) - 6, class: 'goal-label' }, t('Goal {kg} kg', { kg: fmt(goals[gi], 1) })));
+    while (gi > 0 && goals[gi - 1] === goals[gi] && sameRange(ranges[gi - 1], ranges[gi])) gi--;
+    gr.append(svg('text', { x: Math.max(x(gi) - step / 2, x(0)) + 6, y: ranges[gi] ? y(ranges[gi].hi) + 13 : y(goals[gi]) - 6, class: 'goal-label' }, ranges[gi] ? t('Range {range} kg', { range: rangeText(ranges[gi]) }) : t('Goal {kg} kg', { kg: fmt(goals[gi], 1) })));
   }
   // The trend as a smooth line over a fading fill.
   fadeArea(gr, id, 's1', trend, ctx);
@@ -136,17 +149,34 @@ export function drawForecast(gr, ctx, { ahead, iEnd, fc, ol }) {
   }
 }
 
+// The weight range of the running maintain phase and where the 7-day average
+// up to the last day lies in it: { range, avg, status }, avg and status null
+// without a weigh-in in those days. null outside a maintain phase.
+export function rangeNow() {
+  const last = state.data.days.at(-1)?.date;
+  const range = last ? rangeOn(state.phases, state.today || last, state.data.goals?.weight) : null;
+  if (!range) return null;
+  const avg = weightTrendAt(state.byDate, last);
+  return { range, avg, status: avg != null ? rangeStatus(avg, range) : null };
+}
+
 // The 4-week energy balance and where its weight trend leads; the chart's
 // forecast and the estimates below it share it. The last day counts only
-// once it is complete.
+// once it is complete. In a maintain phase there is no goal to reach inside
+// its range (goal null); outside, the goal is the range's nearer end.
+// A weigh-in is complete at once, so where the weight lies in the range
+// (rangeNow) counts today's, unlike the trend the forecast starts from.
 function outlook() {
   const { data, byDate } = state;
   const lastDay = data.days.at(-1).date;
   const end = lastDay === state.today ? iso(addDays(parse(lastDay), -1)) : lastDay;
   const eb = energyBalance(byDate, end);
   const current = weightTrendAt(byDate, end);
-  const goal = data.goals?.weight;
-  return { end, eb, current, goal, fc: eb.ok ? goalForecast(current, eb.kgPerWeek, goal, end) : null };
+  const now = rangeNow(), range = now?.range;
+  const side = now?.status?.side;
+  const out = side && current != null && rangeStatus(current, range).side === side;
+  const goal = !range ? data.goals?.weight : out ? (side > 0 ? range.hi : range.lo) : null;
+  return { end, eb, current, goal, range, now, fc: eb.ok ? goalForecast(current, eb.kgPerWeek, goal, end) : null };
 }
 
 // Fitbit's average total burn over the last 4 weeks, to compare with the
@@ -162,11 +192,14 @@ function fitbitBurned(byDate, end, stat) {
     t('Average of the total calories Fitbit estimates you burned per day (resting metabolism included) over the last 4 weeks.'))];
 }
 
+// "0,4 kg above range": how far outside its range a weight is.
+export const outOfRange = ({ side, off }) => (side > 0 ? t('{kg} kg above range', { kg: fmt(off, 1) }) : t('{kg} kg below range', { kg: fmt(off, 1) }));
+
 // Maintenance calories, energy balance and goal forecast over the last four
 // complete weeks; independent of the selected range so they stay stable.
 export function renderInsights() {
   const { byDate } = state;
-  const { end, eb, current, goal, fc } = outlook();
+  const { end, eb, current, goal, range, now, fc } = outlook();
 
   const stat = (label, value, unit, note, hint) => {
     const el = h('div', { class: 'stat', title: hint || '' });
@@ -186,7 +219,24 @@ export function renderInsights() {
     ]
     : [stat(t('Maintenance'), '–', '', missing, method), stat(t('Balance'), '–', '', t('Shown once maintenance can be estimated'), method)];
 
-  if (goal) {
+  if (range) {
+    const { status } = now;
+    const label = t('Range {range} kg', { range: rangeText(range) });
+    const rate = signed(eb.kgPerWeek, 1);
+    const avg = t('7-day average {kg} kg', { kg: fmt(now.avg, 1) });
+    if (!status) items.push(stat(label, '–', '', t('Needs a weigh-in in the last 7 days')));
+    else if (!status.side) {
+      const out = eb.ok ? leavesRangeIn(now.avg, eb.kgPerWeek, range) : null;
+      const n = Math.max(1, Math.round(out));
+      items.push(stat(label, t('In range'), '', out == null ? avg
+        : avg + ' · ' + (eb.kgPerWeek > 0 ? tn(n, 'above it in about {n} week at {kg} kg/week', 'above it in about {n} weeks at {kg} kg/week', { kg: rate })
+          : tn(n, 'below it in about {n} week at {kg} kg/week', 'below it in about {n} weeks at {kg} kg/week', { kg: rate }))));
+    } else {
+      const n = fc?.status === 'on-track' ? Math.max(1, Math.round(fc.weeks)) : null;
+      items.push(stat(label, outOfRange(status), '', n != null ? avg + ' · ' + tn(n, 'back in range in about {n} week', 'back in range in about {n} weeks')
+        : fc?.status === 'off-track' ? t('The 4-week trend ({kg} kg/week) is not heading there', { kg: rate }) : avg));
+    }
+  } else if (goal) {
     const label = t('Goal {kg} kg', { kg: fmt(goal, 1) });
     const rate = signed(eb.kgPerWeek, 1);
     if (!fc) items.push(stat(label, '–', '', t('Needs the 4-week trend')));

@@ -415,9 +415,11 @@ func Phases(today time.Time) []phases.Phase {
 		return phases.Phase{ID: id, Kind: kind, Label: label, Start: start, End: end,
 			CreatedBy: "demo", UpdatedBy: "demo", CreatedAt: today, UpdatedAt: today}
 	}
+	hold := p(2, phases.Maintain, "", day(-70), "")
+	hold.TargetKg, hold.BandKg = 79.5, 1
 	return []phases.Phase{
 		p(1, phases.Cut, "Summer cut", day(-150), day(-71)),
-		p(2, phases.Maintain, "", day(-70), ""),
+		hold,
 		p(3, phases.Event, "Local throwdown", day(-40), day(-40)),
 		p(4, phases.Event, "Open 26.1", day(24), day(24)),
 	}

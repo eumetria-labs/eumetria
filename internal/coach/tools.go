@@ -366,7 +366,8 @@ func init() {
 		{
 			Name: "phases",
 			Description: "Phases (kind cut, bulk, maintain, vacation or other, with start and end) and events (kind event, " +
-				"e.g. a competition), oldest first. Use them to compare periods. Takes no arguments.",
+				"e.g. a competition), oldest first. A maintain phase has the weight range it aims to stay in " +
+				"(weight_range_kg, low and high): judge the 7-day average weight against it; anywhere inside is on target. Use them to compare periods. Takes no arguments.",
 			Schema: schema(`{"type": "object", "properties": {}, "additionalProperties": false}`),
 			AnyOf:  []string{auth.ViewNutrition, auth.ViewHealth},
 			run:    phasesTool,
@@ -1119,10 +1120,16 @@ func phasesTool(ctx context.Context, d *Data, args json.RawMessage) (any, error)
 		Start string `json:"start"`
 		End   string `json:"end"`
 		Note  string `json:"note,omitempty"`
+		// Goes with the weight, so only with view.nutrition.
+		Range []float64 `json:"weight_range_kg,omitempty"`
 	}
 	rows := []row{}
 	for _, p := range all {
-		rows = append(rows, row{p.Kind, clip(p.Label), p.Start, p.End, clip(p.Note)})
+		r := row{Kind: p.Kind, Label: clip(p.Label), Start: p.Start, End: p.End, Note: clip(p.Note)}
+		if low, high, ok := p.Range(d.Out.Goals.Weight); ok && d.can(auth.ViewNutrition) {
+			r.Range = []float64{low, high}
+		}
+		rows = append(rows, r)
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Start < rows[j].Start })
 	return map[string]any{"phases": rows}, nil

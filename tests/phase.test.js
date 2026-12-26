@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { phaseOn, phaseSlots, phaseSummary, trainedOn, trainingVsRest } from '../site/js/phase.js';
+import { leavesRangeIn, phaseOn, rangeOn, rangeStatus, weightTargets, phaseSlots, phaseSummary, trainedOn, trainingVsRest } from '../site/js/phase.js';
 import { parse } from '../site/js/format.js';
 
 const cut = { id: 1, kind: 'cut', label: 'Winter cut', start: '2026-10-03', end: '2026-10-05' };
@@ -66,4 +66,44 @@ test('a phase in numbers: weight change, averages and training per week', () => 
   assert.equal(Math.round(s.weight.change * 10) / 10, -2.1);
   // Too short for a weight change.
   assert.equal(phaseSummary({ kind: 'cut', start: '2026-09-01', end: '2026-09-10' }, byDate, '2026-10-10').weight, null);
+});
+
+const hold = { id: 5, kind: 'maintain', start: '2026-10-06', end: '', target_kg: 74, band_kg: 1.5 };
+
+test('a maintain phase has a weight range: its own, or the goal ±1 kg', () => {
+  assert.deepEqual(rangeOn([cut, hold], '2026-10-08', 80), { target: 74, lo: 72.5, hi: 75.5 });
+  assert.deepEqual(rangeOn([cut, open], '2026-10-08', 74), { target: 74, lo: 73, hi: 75 });
+  assert.equal(rangeOn([cut, open], '2026-10-08', null), null);
+  assert.equal(rangeOn([cut, hold], '2026-10-04', 74), null); // a cut
+  // A vacation or an event in it doesn't end it.
+  const off = { id: 6, kind: 'vacation', start: '2026-10-08', end: '2026-10-09' };
+  assert.equal(rangeOn([hold, off, { ...comp, start: '2026-10-08' }], '2026-10-08', 80).target, 74);
+  // A new cut does.
+  assert.equal(rangeOn([hold, { ...cut, start: '2026-10-08', end: '' }], '2026-10-08', 80), null);
+});
+
+test('inside, above or below the range, by the 0.1 kg shown', () => {
+  const r = { target: 74, lo: 73, hi: 75 };
+  assert.deepEqual(rangeStatus(75.04, r), { side: 0, off: 0 });
+  assert.deepEqual(rangeStatus(75.4, r), { side: 1, off: 0.4 });
+  assert.deepEqual(rangeStatus(72.8, r), { side: -1, off: 0.2 });
+});
+
+test('a trend that leaves the range soon', () => {
+  const r = { target: 74, lo: 73, hi: 75 };
+  assert.equal(leavesRangeIn(74.5, 0.25, r), 2);
+  assert.equal(leavesRangeIn(73.5, -0.25, r), 2);
+  assert.equal(leavesRangeIn(74, 0.1, r), null); // ten weeks
+  assert.equal(leavesRangeIn(74.5, 0, r), null);
+  assert.equal(leavesRangeIn(76, 0.25, r), null); // already out
+});
+
+test('the weight chart draws the goal, and the range while maintaining', () => {
+  const dates = ['2026-10-05', '2026-10-06', '2026-10-07'].map(parse);
+  const w = weightTargets({ goals: { weight: 73 } }, [cut, hold], dates, 74, 75);
+  assert.deepEqual(w.goals, [73, 74, 74]);
+  assert.deepEqual(w.ranges.map((r) => r && [r.lo, r.hi]), [null, [72.5, 75.5], [72.5, 75.5]]);
+  assert.deepEqual([w.lo, w.hi], [72.5, 75.5]);
+  // Too far from the weights to draw.
+  assert.deepEqual(weightTargets({ goals: { weight: 73 } }, [hold], dates, 90, 95).ranges, [null, null, null]);
 });

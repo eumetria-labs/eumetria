@@ -9,8 +9,8 @@ import { drawGoalMarks, goalMarks, goalValue, linePath, niceTicks, stepPath } fr
 import { bestDays, trainingDays, trainingSummary, wodBestDays } from './health.js';
 import { notedOn } from './wods.js';
 import { drawWeight, forecastFor } from './weight.js';
-import { goalChangesIn, rangeSummary, weightGoalAt, weightGoalLine, weightTrendAt } from './insights.js';
-import { KINDS, isEvent, phaseName, phaseSummary } from './phase.js';
+import { goalChangesIn, rangeSummary, weightTrendAt } from './insights.js';
+import { KINDS, isEvent, phaseName, phaseSummary, weightTargets } from './phase.js';
 import { t, tn } from './i18n.js';
 import { alcoholSummary } from './nutrients.js';
 import { promptTypes } from './unlogged.js';
@@ -191,14 +191,13 @@ function weightSection(rows, sum) {
   const n = f?.n ?? rows.length;
   const ahead = f?.ahead ?? [];
   const dates = Array.from({ length: n }, (_, i) => addDays(parse(rows[0].date), i));
-  const goal = dates.map((d) => weightGoalAt(state.data.goal_changes, iso(d), state.data.goals?.weight));
   const vals = [...pts, ...trend, ...ahead].filter((v) => v != null);
-  const { goals: shown, lo, hi } = weightGoalLine(goal, Math.min(...vals), Math.max(...vals));
+  const { goals: shown, ranges, lo, hi } = weightTargets(state.data, state.phases, dates, Math.min(...vals), Math.max(...vals));
   const marks = goalMarks(rows.map((r) => ({ start: parse(r.date), rows: [r] })), ['energy', 'weight']);
   const svgEl = chart({
     n, dates, lo: lo - 0.5, hi: hi + 0.5, height: 170, yFmt: (v) => fmt(v, Number.isInteger(v) ? 0 : 1), aria: t('Weight over time'),
     draw(g, ctx) {
-      drawWeight(g, ctx, { days: rows.length, trend, pts, goals: shown, marks, f, id: 'fade-rp-weight', dot: { r: rows.length > 120 ? 1.8 : 2.6, cls: 'rp-dot' } });
+      drawWeight(g, ctx, { days: rows.length, trend, pts, goals: shown, ranges, marks, f, id: 'fade-rp-weight', dot: { r: rows.length > 120 ? 1.8 : 2.6, cls: 'rp-dot' } });
     },
   });
   const items = [['dot', t('Weigh-in')], ['s1', t('7-day average')]];

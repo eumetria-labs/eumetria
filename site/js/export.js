@@ -209,11 +209,12 @@ function checkinTable(list, from, to) {
 }
 
 // The phases and events that touch the range. A running phase has no end;
-// an event's start and end are its day.
+// an event's start and end are its day. target_kg and band_kg (either side)
+// are a maintain phase's weight range, empty for the weight goal and ±1 kg.
 function phaseTable(phases, from, to) {
-  const columns = ['kind', 'name', 'start', 'end', 'note'];
+  const columns = ['kind', 'name', 'start', 'end', 'target_kg', 'band_kg', 'note'];
   const rows = phases.filter((p) => p.start <= to && (!p.end || p.end >= from))
-    .map((p) => ({ kind: p.kind, name: p.label || null, start: p.start, end: p.end || null, note: p.note || null }));
+    .map((p) => ({ kind: p.kind, name: p.label || null, start: p.start, end: p.end || null, target_kg: p.target_kg || null, band_kg: p.band_kg || null, note: p.note || null }));
   return ['phases', columns, rows.map((r) => Object.fromEntries(columns.map((k) => [k, value(r[k])])))];
 }
 

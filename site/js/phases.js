@@ -10,9 +10,10 @@ import { $, emoji, h } from './dom.js';
 import { openDialog } from './dialog.js';
 import { api, reason } from './account.js';
 import { mayEditLifts } from './lifts.js';
-import { state } from './state.js';
+import { can, state } from './state.js';
+import { weightGoalAt, weightTrendAt } from './insights.js';
 import { openPrefs } from './prefs.js';
-import { KINDS, isEvent, phaseName, phaseOn, phaseSummary } from './phase.js';
+import { DEFAULT_BAND, KINDS, isEvent, lastDay, phaseName, phaseOn, phaseRange, phaseSummary, rangeText } from './phase.js';
 import { t, tn } from './i18n.js';
 
 const readable = (scopes) => !scopes || scopes.includes('view.nutrition') || scopes.includes('view.health');
@@ -55,6 +56,9 @@ const loaded = () => {
 const changed = () => document.dispatchEvent(new Event('phases-change'));
 
 const sortPhases = () => state.phases.sort((a, b) => a.start.localeCompare(b.start) || a.id - b.id);
+
+// The Yazio weight goal a phase without a target of its own holds.
+const goalFor = (p, today) => weightGoalAt(state.data?.goal_changes, lastDay(p, today), state.data?.goals?.weight);
 
 // A day with its year only when that isn't this year.
 const day = (d) => (d.slice(0, 4) === (state.today || '').slice(0, 4) ? dfShort.format(parse(d)) : `${dfShort.format(parse(d))} ${d.slice(0, 4)}`);
@@ -148,7 +152,9 @@ export function renderPhases(body) {
         const s = phaseSummary(p, byDate, today, noted);
         const kind = p.label ? KINDS[p.kind]?.label : '';
         const when = p.end ? `${day(p.start)} – ${day(p.end)}` : t('since {date}', { date: day(p.start) });
+        const range = can('view.nutrition') ? phaseRange(p, goalFor(p, today)) : null;
         const facts = [
+          range && t('Range {range} kg', { range: rangeText(range) }),
           s.weight && `${signed(s.weight.change, 1)} kg`,
           s.energy != null && t('Ø {kcal} kcal', { kcal: fmt(s.energy) }),
           s.protein != null && t('Ø {g} g protein', { g: fmt(s.protein) }),
@@ -222,6 +228,24 @@ export function openPhaseForm({ entry, kind, returnFocus, after }) {
     max: event ? iso(addDays(parse(today), 730)) : today }));
   let end = null;
   if (!event) end = field(t('End'), h('input', { class: 'field', type: 'date', value: v.end || '' }), t('Leave empty while it runs'));
+  // A maintain phase holds a weight range; it goes with the weight, so only
+  // who sees that sets it (the server keeps it otherwise).
+  let target = null, band = null;
+  if (kindSel && can('view.nutrition')) {
+    const avg = state.byDate?.size ? weightTrendAt(state.byDate, state.today || today) : null;
+    target = field(t('Target weight (kg)'), h('input', { class: 'field', type: 'number', min: '20', max: '500', step: '0.1', inputmode: 'decimal',
+      value: v.target_kg || goalFor(v, today) || '' }), (avg != null ? t('7-day average {kg} kg', { kg: fmt(avg, 1) }) + ' · ' : '') + t('Empty: your weight goal'));
+    band = field(t('Range ± (kg)'), h('input', { class: 'field', type: 'number', min: '0.5', max: '3', step: '0.1', inputmode: 'decimal',
+      value: v.band_kg || DEFAULT_BAND }), t('How far from the target is still fine'));
+    const maintain = () => {
+      for (const input of [target, band]) {
+        input.disabled = kindSel.value !== 'maintain'; // not checked while hidden
+        input.closest('.lift-field').hidden = input.disabled;
+      }
+    };
+    kindSel.addEventListener('change', maintain);
+    maintain();
+  }
   // A vacation is planned ahead, and ends.
   const vacation = () => {
     const on = kindSel?.value === 'vacation';
@@ -271,6 +295,7 @@ export function openPhaseForm({ entry, kind, returnFocus, after }) {
   form.onsubmit = (e) => {
     e.preventDefault();
     const body = { kind: event ? 'event' : kindSel.value, label: label.value, start: start.value, end: end ? end.value : '', note: note.value };
+    if (target && !target.disabled) Object.assign(body, { target_kg: Number(target.value) || 0, band_kg: Number(band.value) || 0 });
     send(save,
       () => (entry ? api('phases/' + entry.id, 'PUT', body) : api('phases', 'POST', body)),
       async (res) => {

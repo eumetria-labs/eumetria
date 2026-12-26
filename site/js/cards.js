@@ -10,7 +10,8 @@ import { noteLines } from './markdown.js';
 import { noteOf } from './notes.js';
 import { drawProgress, niceTicks } from './charts.js';
 import { drawWeight, forecastFor, weightRows } from './weight.js';
-import { weightGoalAt, weightGoalLine, weightTrendAt } from './insights.js';
+import { weightTrendAt } from './insights.js';
+import { rangeOn, rangeText, weightTargets } from './phase.js';
 import { drawHeartRate, loadRoute } from './workout.js';
 import { drawHypnogram } from './recovery.js';
 import { recipeOf } from './recipe.js';
@@ -268,11 +269,11 @@ export function weightCard(rows) {
   const n = f?.n ?? rows.length;
   const ahead = f?.ahead ?? [];
   const dates = Array.from({ length: n }, (_, i) => addDays(parse(rows[0].date), i));
-  const goalAt = dates.map((d) => weightGoalAt(state.data.goal_changes, iso(d), state.data.goals?.weight));
   const vals = [...pts, ...trend, ...ahead].filter((v) => v != null);
-  const { goals: shown, lo, hi } = weightGoalLine(goalAt, Math.min(...vals), Math.max(...vals));
+  const { goals: shown, ranges, lo, hi } = weightTargets(state.data, state.phases, dates, Math.min(...vals), Math.max(...vals));
   const first = trend.find((v) => v != null), last = trend.findLast((v) => v != null);
   const goal = state.data.goals?.weight;
+  const range = rangeOn(state.phases, rows.at(-1).date, goal);
   const from = parse(rows[0].date), to = parse(rows.at(-1).date);
   const legend = [['dot', t('Weigh-in')], ['s1', t('7-day average')]];
   if (shown.some((v) => v != null)) legend.push(['dash', t('Goal')]);
@@ -283,12 +284,12 @@ export function weightCard(rows) {
       tiles([
         [t('Now'), last != null ? 'Ø ' + fmt(last, 1) : '–', 'kg'],
         first != null && last != null && [t('Change'), signed(last - first, 1), 'kg'],
-        goal && [t('Goal'), fmt(goal, 1), 'kg'],
-        f?.ol.fc?.date && [t('Goal reached'), dfMonthYear.format(parse(f.ol.fc.date)), ''],
+        range ? [t('Range'), rangeText(range), 'kg'] : goal && [t('Goal'), fmt(goal, 1), 'kg'],
+        f?.ol.fc?.date && [f.ol.range ? t('Back in range') : t('Goal reached'), dfMonthYear.format(parse(f.ol.fc.date)), ''],
       ]),
       chart((g, box) => {
         const ctx = frame(g, box, { n, dates, lo: lo - 0.5, hi: hi + 0.5, yFmt: (v) => fmt(v, Number.isInteger(v) ? 0 : 1) });
-        drawWeight(g, ctx, { days: rows.length, trend, pts, goals: shown, marks: [], f, id: 'fade-share-weight', dot: { r: rows.length > 120 ? 2.5 : 3.5, cls: 'mark-dot s1-soft' } });
+        drawWeight(g, ctx, { days: rows.length, trend, pts, goals: shown, ranges, marks: [], f, id: 'fade-share-weight', dot: { r: rows.length > 120 ? 2.5 : 3.5, cls: 'mark-dot s1-soft' } });
       }, { h: 300, min: 200, max: 520 }),
       legendRow(legend),
     ].filter(Boolean),

@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -42,17 +43,30 @@ const (
 	MaxLabel = 48
 	MaxNote  = 200
 	MaxDays  = 731 // two years
+
+	MinTarget = 20 // kg
+	MaxTarget = 500
+	MinBand   = 0.5
+	MaxBand   = 3
 )
+
+// DefaultBand is how far from its target a maintain phase may be, in kg,
+// when it doesn't say.
+const DefaultBand = 1.0
 
 // Phase is one phase or event. End is "" while a phase runs; an event's
 // End is its Start.
 type Phase struct {
-	ID        int64     `json:"id"`
-	Kind      string    `json:"kind"`
-	Label     string    `json:"label,omitempty"`
-	Start     string    `json:"start"`
-	End       string    `json:"end"`
-	Note      string    `json:"note,omitempty"`
+	ID    int64  `json:"id"`
+	Kind  string `json:"kind"`
+	Label string `json:"label,omitempty"`
+	Start string `json:"start"`
+	End   string `json:"end"`
+	Note  string `json:"note,omitempty"`
+	// The weight a maintain phase holds and how far either side is fine;
+	// 0 means the Yazio weight goal and DefaultBand (Range).
+	TargetKg  float64   `json:"target_kg,omitempty"`
+	BandKg    float64   `json:"band_kg,omitempty"`
 	CreatedBy string    `json:"created_by"`
 	UpdatedBy string    `json:"updated_by"`
 	CreatedAt time.Time `json:"created_at"`
@@ -66,7 +80,29 @@ type Input struct {
 	Start string `json:"start"`
 	End   string `json:"end"`
 	Note  string `json:"note"`
+	// Only kept for a maintain phase; 0 means the default.
+	TargetKg float64 `json:"target_kg"`
+	BandKg   float64 `json:"band_kg"`
 }
+
+// Range is the weight range of a maintain phase in kg: its target, or goal
+// (the Yazio weight goal) when it has none, and its band either side. ok is
+// false for other kinds and without any target.
+func (p Phase) Range(goal float64) (low, high float64, ok bool) {
+	target, band := p.TargetKg, p.BandKg
+	if target == 0 {
+		target = goal
+	}
+	if band == 0 {
+		band = DefaultBand
+	}
+	if p.Kind != Maintain || target <= 0 {
+		return 0, 0, false
+	}
+	return round1(target - band), round1(target + band), true
+}
+
+func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
 // Clean checks in and returns it tidied: label and note trimmed with their
 // inner white space collapsed. "other" and events need a label. An event
@@ -84,6 +120,16 @@ func (in Input) Clean(now time.Time) (Input, error) {
 	}
 	if utf8.RuneCountInString(in.Note) > MaxNote || hasControl(in.Note) {
 		return in, fmt.Errorf("%w: note: at most %d characters", ErrInvalid, MaxNote)
+	}
+	if in.Kind != Maintain {
+		in.TargetKg, in.BandKg = 0, 0
+	}
+	in.TargetKg, in.BandKg = round1(in.TargetKg), round1(in.BandKg)
+	if in.TargetKg != 0 && (in.TargetKg < MinTarget || in.TargetKg > MaxTarget) {
+		return in, fmt.Errorf("%w: target_kg: %d to %d, or 0 for the weight goal", ErrInvalid, MinTarget, MaxTarget)
+	}
+	if in.BandKg != 0 && (in.BandKg < MinBand || in.BandKg > MaxBand) {
+		return in, fmt.Errorf("%w: band_kg: %v to %v, or 0 for the default", ErrInvalid, MinBand, MaxBand)
 	}
 	today := now.UTC().Truncate(24 * time.Hour)
 	start, err := time.Parse(time.DateOnly, in.Start)
@@ -124,7 +170,7 @@ type Store struct {
 }
 
 // An author whose account was deleted is "".
-const selectPhase = `SELECT p.id, p.kind, p.label, p.start_date, p.end_date, p.note, coalesce(c.name, ''), coalesce(u.name, ''), p.created_at, p.updated_at
+const selectPhase = `SELECT p.id, p.kind, p.label, p.start_date, p.end_date, p.note, p.target_kg, p.band_kg, coalesce(c.name, ''), coalesce(u.name, ''), p.created_at, p.updated_at
 	FROM phases p LEFT JOIN users c ON c.id = p.created_by LEFT JOIN users u ON u.id = p.updated_by`
 
 type scanner interface{ Scan(...any) error }
@@ -132,7 +178,7 @@ type scanner interface{ Scan(...any) error }
 func scan(row scanner) (Phase, error) {
 	var p Phase
 	var created, updated int64
-	err := row.Scan(&p.ID, &p.Kind, &p.Label, &p.Start, &p.End, &p.Note, &p.CreatedBy, &p.UpdatedBy, &created, &updated)
+	err := row.Scan(&p.ID, &p.Kind, &p.Label, &p.Start, &p.End, &p.Note, &p.TargetKg, &p.BandKg, &p.CreatedBy, &p.UpdatedBy, &created, &updated)
 	p.CreatedAt, p.UpdatedAt = time.Unix(created, 0).UTC(), time.Unix(updated, 0).UTC()
 	return p, err
 }
@@ -155,7 +201,8 @@ func (s *Store) List(ctx context.Context) ([]Phase, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) get(ctx context.Context, id int64) (Phase, error) {
+// Get returns one.
+func (s *Store) Get(ctx context.Context, id int64) (Phase, error) {
 	p, err := scan(s.DB.QueryRowContext(ctx, selectPhase+" WHERE p.id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
@@ -166,8 +213,8 @@ func (s *Store) get(ctx context.Context, id int64) (Phase, error) {
 // Add stores a new one for the user userID. in must be Clean.
 func (s *Store) Add(ctx context.Context, in Input, userID int64) (Phase, error) {
 	now := s.Now().Unix()
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO phases (kind, label, start_date, end_date, note, created_by, updated_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, in.Kind, in.Label, in.Start, in.End, in.Note, userID, userID, now, now)
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO phases (kind, label, start_date, end_date, note, target_kg, band_kg, created_by, updated_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, in.Kind, in.Label, in.Start, in.End, in.Note, in.TargetKg, in.BandKg, userID, userID, now, now)
 	if err != nil {
 		return Phase{}, err
 	}
@@ -175,13 +222,13 @@ func (s *Store) Add(ctx context.Context, in Input, userID int64) (Phase, error) 
 	if err != nil {
 		return Phase{}, err
 	}
-	return s.get(ctx, id)
+	return s.Get(ctx, id)
 }
 
 // Update changes one. in must be Clean.
 func (s *Store) Update(ctx context.Context, id int64, in Input, userID int64) (Phase, error) {
-	res, err := s.DB.ExecContext(ctx, `UPDATE phases SET kind = ?, label = ?, start_date = ?, end_date = ?, note = ?, updated_by = ?, updated_at = ?
-		WHERE id = ?`, in.Kind, in.Label, in.Start, in.End, in.Note, userID, s.Now().Unix(), id)
+	res, err := s.DB.ExecContext(ctx, `UPDATE phases SET kind = ?, label = ?, start_date = ?, end_date = ?, note = ?, target_kg = ?, band_kg = ?, updated_by = ?, updated_at = ?
+		WHERE id = ?`, in.Kind, in.Label, in.Start, in.End, in.Note, in.TargetKg, in.BandKg, userID, s.Now().Unix(), id)
 	if err != nil {
 		return Phase{}, err
 	}
@@ -191,12 +238,12 @@ func (s *Store) Update(ctx context.Context, id int64, in Input, userID int64) (P
 		}
 		return Phase{}, err
 	}
-	return s.get(ctx, id)
+	return s.Get(ctx, id)
 }
 
 // Delete removes one and returns it as it was.
 func (s *Store) Delete(ctx context.Context, id int64) (Phase, error) {
-	p, err := s.get(ctx, id)
+	p, err := s.Get(ctx, id)
 	if err != nil {
 		return p, err
 	}
